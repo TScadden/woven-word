@@ -48,6 +48,23 @@ void main() {
         expect(verse, inInclusiveRange(1, data.chapters[ch].v));
       }
     }
+    for (final (w, lesson) in lessons.indexed) {
+      final plan = dailyPlan(data, w);
+      expect(plan, hasLength(7));
+      expect(plan.last, isEmpty);
+      final parts = plan.expand((day) => day).toList();
+      expect(parts.where((p) => p.url != null).map((p) => p.url),
+          orderedEquals(lesson.external.map((e) => e.$2)));
+      if (!const {0, 13, 51, 64, 103}.contains(w)) {
+        expect([
+          for (final p in parts.where((p) => p.chapter != null))
+            for (var v = p.first; v <= p.last; v++) (p.chapter!, v),
+        ], orderedEquals([
+          for (final (ch, _) in lesson.readings(data))
+            for (var v = 1; v <= data.chapters[ch].v; v++) (ch, v),
+        ]));
+      }
+    }
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -82,13 +99,13 @@ void main() {
     await checkSlot(1);
     expect(find.text('0-day streak'), findsOneWidget);
     await checkSlot(0);
-    await save('Reading-Path');
+    await save('Daily-Path');
     await tester.tap(find.byKey(const ValueKey('slot-51-1')));
     await tester.pumpAndSettle();
-    await save('Reading-Stop');
+    await save('Monday-Study');
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('1 / 6'), findsOneWidget);
+    expect(find.text('1 / 7'), findsWidgets);
     final firstNew = find.byKey(const ValueKey('slot-52-0'));
     await tester.scrollUntilVisible(firstNew, 280,
         scrollable: find.byType(Scrollable).first);
@@ -102,16 +119,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('MARK COMPLETE'));
     await tester.pumpAndSettle();
-    expect(find.text('1 / 2'), findsWidgets);
+    expect(find.text('1 / 7'), findsWidgets);
     await tester.tap(find.byTooltip('This week'));
     await tester.pumpAndSettle();
-    expect(find.text('1 / 6'), findsOneWidget);
+    expect(find.text('1 / 7'), findsWidgets);
     await tester.tap(find.byTooltip('Next week'));
     await tester.pumpAndSettle();
     expect(find.text('Matthew 1; Luke 1'), findsWidgets);
-    expect(find.text('1 / 2'), findsWidgets);
-    await save('New-Testament-Path');
-    await tester.ensureVisible(find.text('Luke 1:37 · KJV'));
+    expect(find.text('1 / 7'), findsWidgets);
+    await save('January-Days');
+    await tester.scrollUntilVisible(find.text('Luke 1:37 · KJV'), 200,
+        scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Luke 1:37 · KJV'));
     await tester.pumpAndSettle();
@@ -128,10 +146,39 @@ void main() {
     expect(find.text('0-day streak'), findsOneWidget);
     await reopen('capture', 22);
     expect(find.text('1-day streak'), findsOneWidget);
-    expect(find.text('Check a reading'), findsOneWidget);
+    expect(find.text('Finish a day'), findsOneWidget);
     await checkSlot(1);
     expect(find.text('2-day streak'), findsOneWidget);
     await reopen('capture', 24);
     expect(find.text('0-day streak'), findsOneWidget);
+    Future<void> showDay(int date) async {
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: StudyPath(key: UniqueKey(), data: data, texts: input.$2,
+            profileId: 'handoff', today: DateTime(2026, 12, date)),
+      )));
+      await tester.pumpAndSettle();
+    }
+    await showDay(26);
+    final saturday = find.byKey(const ValueKey('slot-51-6'));
+    await tester.scrollUntilVisible(saturday, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(saturday);
+    await tester.pumpAndSettle();
+    await save('Saturday-Review');
+    await tester.tap(find.text('Add discussion note'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'What does Isaiah 61:1 teach us about Jesus?');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await showDay(27);
+    expect(find.text('What does Isaiah 61:1 teach us about Jesus?'), findsOneWidget);
+    await save('Sunday-Handoff');
+    await tester.tap(find.byKey(const ValueKey('slot-52-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('At church · Christmas'), findsOneWidget);
+    await save('Sunday-Study');
   }, skip: !const bool.fromEnvironment('CAPTURE'));
 }

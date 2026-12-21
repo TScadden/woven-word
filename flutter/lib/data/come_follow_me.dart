@@ -34,7 +34,7 @@ class Lesson {
   }
 }
 
-final _first = DateTime.utc(2025, 12, 29);
+final _first = DateTime.utc(2025, 12, 28);
 
 // Compare local calendar dates as UTC midnights so DST cannot shift a week.
 int weekAt(DateTime day) {
@@ -178,4 +178,103 @@ int dailyStreak(Iterable<int> completions, DateTime now) {
     day--;
   }
   return count;
+}
+
+const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+DateTime studyDate(int week, int day) => _first.add(Duration(days: week * 7 + day));
+
+String dayLabel(int week, int day) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final d = studyDate(week, day);
+  return '${months[d.month - 1]} ${d.day}';
+}
+
+class ReadingPart {
+  const ReadingPart(this.label, this.chapter, this.first, this.last, [this.url]);
+  final String label;
+  final int? chapter;
+  final int first;
+  final int last;
+  final String? url;
+  int get weight => chapter == null ? 30 : last - first + 1;
+}
+
+// The manual supplies weekly references. This daily pacing is local to Woven Word.
+// Keep chapters intact for longer weeks. For short weeks divide the heaviest
+// remaining Bible reading, keeping selected holiday passages together.
+List<List<ReadingPart>> dailyPlan(BibleData data, int week) {
+  final lesson = lessons[week];
+  const selections = <int, List<int>>{
+    0: [35, 29, 41],
+    13: [6, 11, 18],
+    51: [1, 7, 5, 9, 9, 20],
+    64: [11, 11, 40, 15, 6],
+    103: [19, 14, 25, 55, 20],
+  };
+  final ends = selections[week];
+  final parts = <ReadingPart>[];
+  final external = lesson.external.iterator;
+  for (final (book, first, last, verse) in lesson.ranges) {
+    if (book >= 66) {
+      for (var i = first; i <= last; i++) {
+        external.moveNext();
+        final (name, url) = external.current;
+        parts.add(ReadingPart(name, null, 1, 1, url));
+      }
+      continue;
+    }
+    final b = data.books[book];
+    for (var i = first; i <= (last == 0 ? b.chapters : last); i++) {
+      final ch = b.start + i - 1;
+      final end = ends == null ? data.chapters[ch].v : ends[parts.length];
+      final name = ends == null ? data.chapterName(ch)
+          : '${data.refName(ch, verse)}${end > verse ? '–$end' : ''}';
+      parts.add(ReadingPart(name, ch, verse, end));
+    }
+  }
+  final days = List.generate(7, (_) => <ReadingPart>[]);
+  if (parts.length <= 6) {
+    final slices = List.filled(parts.length, 1);
+    for (var n = parts.length; n < 6 && ends == null; n++) {
+      var best = -1;
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].chapter == null || parts[i].weight <= slices[i]) continue;
+        if (best < 0 || parts[i].weight / slices[i] > parts[best].weight / slices[best]) {
+          best = i;
+        }
+      }
+      if (best < 0) break;
+      slices[best]++;
+    }
+    var day = 0;
+    for (final (i, p) in parts.indexed) {
+      if (slices[i] == 1) {
+        days[day++].add(p);
+        continue;
+      }
+      for (var j = 0; j < slices[i]; j++) {
+        final a = p.first + j * p.weight ~/ slices[i];
+        final b = p.first + (j + 1) * p.weight ~/ slices[i] - 1;
+        final name = '${data.refName(p.chapter!, a)}${b == a ? '' : '–$b'}';
+        days[day++].add(ReadingPart(name, p.chapter, a, b));
+      }
+    }
+  } else {
+    var remaining = parts.fold<int>(0, (sum, p) => sum + p.weight);
+    var cursor = 0;
+    for (var day = 0; day < 6; day++) {
+      final target = remaining / (6 - day);
+      var used = 0;
+      while (cursor < parts.length - (5 - day)) {
+        final part = parts[cursor];
+        if (day < 5 && used > 0 && used + part.weight / 2 > target) break;
+        days[day].add(part);
+        used += part.weight;
+        cursor++;
+      }
+      remaining -= used;
+    }
+  }
+  return days;
 }

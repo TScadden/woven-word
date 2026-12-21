@@ -33,26 +33,23 @@ class _StudyPathState extends State<StudyPath> {
   final _trail = <StudyVerse>[];
   DateTime get _now => widget.today ?? DateTime.now();
   int get _today => weekAt(_now);
-  late int _week = _today >= 0 ? _today : 0;
+  late int _week = _today >= 0 ? _today : (_now.year >= 2027 ? lessons.length - 1 : 0);
   final _slots = <String, int>{};
   SharedPreferences? _prefs;
   bool _saving = false;
   Timer? _midnight;
-  String get _key => 'cfm.slots.v1.${widget.profileId}';
-  late final _sizes = [
-    for (final lesson in lessons)
-      lesson.readings(widget.data).length + lesson.external.length,
-  ];
+  String get _key => 'cfm.days.v2.${widget.profileId}';
+  final _previousDays = <int>{};
 
   int _completed(int week) {
     var count = 0;
-    for (var i = 0; i < _sizes[week]; i++) {
+    for (var i = 0; i < 7; i++) {
       if (_slots.containsKey('$week/$i')) count++;
     }
     return count;
   }
 
-  bool _finished(int week) => _completed(week) == _sizes[week];
+  bool _finished(int week) => _completed(week) == 7;
 
   @override
   void initState() {
@@ -67,7 +64,12 @@ class _StudyPathState extends State<StudyPath> {
     final tomorrow = DateTime(date.year, date.month, date.day + 1);
     _midnight = Timer(tomorrow.difference(date), () {
       if (!mounted) return;
-      setState(() {});
+      final previous = weekAt(date);
+      if (_week == previous && _today >= 0 && previous != _today) {
+        _go(_today);
+      } else {
+        setState(() {});
+      }
       _scheduleRefresh();
     });
   }
@@ -81,6 +83,8 @@ class _StudyPathState extends State<StudyPath> {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final legacy = prefs.getStringList('cfm.slots.v1.${widget.profileId}') ?? const <String>[];
+      _previousDays.addAll(legacy.map((e) => int.tryParse(e.split(':').last)).whereType<int>());
       final saved = prefs.getStringList(_key) ?? const <String>[];
       if (!mounted) return;
       setState(() {
@@ -263,13 +267,14 @@ class _StudyPathState extends State<StudyPath> {
     final lesson = lessons[week];
     final data = widget.data;
     final readings = lesson.readings(data).toList();
-    final selected = const {0, 13, 51, 64, 103}.contains(week);
+    final plan = dailyPlan(data, week);
     final old = week < 52;
     final year = old ? 2026 : 2027;
     final count = List.generate(52, (i) => i + (old ? 0 : 52)).where(_finished).length;
-    final streak = dailyStreak(_slots.values, _now);
-    final earned = _slots.containsValue(studyDay(_now));
-    final external = lesson.external.toList();
+    final history = {..._previousDays, ..._slots.values};
+    final streak = dailyStreak(history, _now);
+    final earned = history.contains(studyDay(_now));
+
     final focus = switch (week) {
       51 => (data.books[22].start + 60, 1),
       52 => (data.books[41].start, 37),
@@ -351,25 +356,21 @@ class _StudyPathState extends State<StudyPath> {
             const SizedBox(width: 8),
             Expanded(child: Text('$streak-day streak',
                 style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: _ink))),
-            Text(earned ? 'Today complete' : 'Check a reading',
+            Text(earned ? 'Today complete' : 'Finish a day',
                 style: const TextStyle(color: Color(0xff904109), fontWeight: FontWeight.w700)),
           ]),
         ),
         ],
         const SizedBox(height: 16),
         Row(children: [
-          Expanded(child: _heading(selected ? 'Selected passages' : 'Weekly reading')),
-          Text('${_completed(week)} / ${_sizes[week]}',
+          Expanded(child: _heading('Daily study')),
+          Text('${_completed(week)} / 7',
               style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xff238349))),
         ]),
         const SizedBox(height: 6),
-        _route(week, [
-          for (final p in readings)
-            (selected ? data.refName(p.$1, p.$2) : data.chapterName(p.$1),
-                p, () => Navigator.pop(context, p)),
-          for (final (label, url) in external)
-            (label, null, () => _open(url)),
-        ]),
+        if (week > 0 && _today == week && _now.weekday == DateTime.sunday)
+          _discussion(week - 1),
+        _route(week, plan),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.menu_book_rounded, color: Color(0xff238349)),
@@ -431,12 +432,78 @@ class _StudyPathState extends State<StudyPath> {
   Widget _heading(String title) => Text(title, style: const TextStyle(
       color: _ink, fontSize: 19, fontWeight: FontWeight.w900));
 
-  Future<void> _stop(int week, int i, String label, StudyVerse? verse, VoidCallback read) async {
-    final done = _slots.containsKey('$week/$i');
-    final result = await showModalBottomSheet<String>(
+  String _noteKey(int week) => 'cfm.discussion.$week.${widget.profileId}';
+  String _note(int week) => _prefs?.getString(_noteKey(week)) ?? '';
+
+  Future<void> _writeNote(int week) async {
+    var draft = _note(week);
+    final value = await showDialog<String>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+      builder: (ctx) => Theme(
+        data: ThemeData.light(),
+        child: AlertDialog(
+          scrollable: true,
+          title: const Text('For Sunday'),
+          content: TextFormField(
+            initialValue: draft, autofocus: true, minLines: 3, maxLines: 7,
+            maxLength: 800, onChanged: (text) => draft = text,
+            decoration: const InputDecoration(hintText: 'A verse, thought or question to share'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, draft.trim()), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (value == null || !mounted) return;
+    try {
+      final saved = await _prefs?.setString(_noteKey(week), value);
+      if (!mounted) return;
+      if (saved != true) _warn();
+      setState(() {});
+    } catch (_) {
+      if (mounted) _warn();
+    }
+  }
+
+  Widget _discussion(int week) => Material(
+    color: const Color(0xffedf5ff),
+    borderRadius: BorderRadius.circular(16),
+    child: ListTile(
+      leading: const Icon(Icons.forum_rounded, color: Color(0xff0875a8)),
+      title: Text('Discuss ${dayLabel(week, 7)} · ${lessons[week].title}',
+          style: const TextStyle(color: _ink, fontWeight: FontWeight.bold)),
+      subtitle: Text(_note(week).isEmpty ? 'Review last week’s lesson' : _note(week),
+          maxLines: 3, overflow: TextOverflow.ellipsis),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => _stop(week, 6, const []),
+    ),
+  );
+
+  static const _tasks = [
+    'Read the introduction in the official lesson. What do you hope to learn this week?',
+    'What does this passage teach you about Jesus Christ?',
+    'Choose one phrase and explain it in your own words.',
+    'Follow a cross-reference. What does the second passage add?',
+    'Try one of the study ideas in the official lesson.',
+    'What could you do differently because of this lesson?',
+    'Review the official lesson. Choose a verse to share and prepare a thought or question for church.',
+  ];
+
+  String _summary(int day, List<ReadingPart> parts) {
+    if (day == 6) return 'Prepare for church';
+    if (parts.isEmpty) return ['Lesson overview', 'Reflect', 'Explain a verse',
+        'Find a connection', 'Study the lesson', 'Apply it'][day];
+    return parts.length == 1 ? parts.first.label : '${parts.length} readings';
+  }
+
+  Future<void> _stop(int week, int i, List<ReadingPart> parts) async {
+    final done = _slots.containsKey('$week/$i');
+    final review = i == 6;
+    final focus = parts.where((p) => p.chapter != null).firstOrNull;
+    final result = await showModalBottomSheet<String>(
+      context: context, isScrollControlled: true, useSafeArea: true,
       backgroundColor: Colors.white,
       builder: (sheet) => Theme(
         data: ThemeData.light(),
@@ -444,25 +511,53 @@ class _StudyPathState extends State<StudyPath> {
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Expanded(child: _heading(label)),
+              Expanded(child: _heading('${dayNames[i]} · ${dayLabel(week, i)}')),
               IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(sheet),
                   icon: const Icon(Icons.close_rounded)),
             ]),
-            if (verse != null) ...[
-              Text('${widget.data.refName(verse.$1, verse.$2)} · KJV',
-                  style: const TextStyle(color: Color(0xff0875a8), fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Text(_text(verse), style: const TextStyle(color: _ink, fontSize: 18, height: 1.4)),
-            ] else
-              const Text('Read this passage on ChurchofJesusChrist.org.'),
-            const SizedBox(height: 18),
-            _button(verse == null ? 'OPEN SCRIPTURE' : 'READ IN CHAPTER',
-                () => Navigator.pop(sheet, 'read'), const Color(0xff0875bf)),
-            if (verse != null)
-              TextButton(
-                onPressed: () => Navigator.pop(sheet, 'links'),
-                child: const Text('Explore connections', style: TextStyle(fontFamily: 'Roboto')),
+            if (i == 0 && week > 0) ...[
+              Text('At church · ${lessons[week - 1].title}', style: const TextStyle(
+                  fontWeight: FontWeight.bold, color: Color(0xff0875a8))),
+              if (_note(week - 1).isNotEmpty) Text(_note(week - 1)),
+              TextButton(onPressed: () => Navigator.pop(sheet, 'previous'),
+                  child: const Text('Review last week')),
+              const Divider(),
+            ],
+            Text('${i == 0 ? 'Start this week · ' : ''}${lessons[week].title}',
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: _ink)),
+            const SizedBox(height: 10),
+            Text(_tasks[i], style: const TextStyle(fontSize: 16, height: 1.4, color: _ink)),
+            if (review) ...[
+              const SizedBox(height: 12),
+              Text('Discuss at church · ${dayLabel(week, 7)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (_note(week).isNotEmpty) Text(_note(week)),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.edit_note_rounded),
+                onPressed: () => Navigator.pop(sheet, 'note'),
+                label: Text(_note(week).isEmpty ? 'Add discussion note' : 'Edit discussion note'),
               ),
+            ],
+            for (final (index, part) in parts.indexed)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.menu_book_rounded, color: Color(0xff0875a8)),
+                title: Text(part.label, style: const TextStyle(fontWeight: FontWeight.bold)),
+                trailing: Icon(part.url == null ? Icons.chevron_right : Icons.open_in_new),
+                onTap: () => Navigator.pop(sheet, '$index'),
+              ),
+            if (focus != null) ...[
+              Text('Starting verse · KJV', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(_text((focus.chapter!, focus.first)), style: const TextStyle(color: _ink, fontSize: 17, height: 1.4)),
+              TextButton(onPressed: () => Navigator.pop(sheet, 'links'),
+                  child: const Text('Explore connections')),
+            ],
+            TextButton.icon(
+              onPressed: () => Navigator.pop(sheet, 'lesson'),
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: const Text('Official lesson'),
+            ),
             const SizedBox(height: 8),
             _button(done ? 'UNDO COMPLETION' : 'MARK COMPLETE',
                 () => Navigator.pop(sheet, 'toggle'), const Color(0xff238349)),
@@ -470,22 +565,41 @@ class _StudyPathState extends State<StudyPath> {
         )),
       ),
     );
-    if (!mounted) return;
-    if (result == 'read') read();
-    if (result == 'links' && verse != null) setState(() => _trail.add(verse));
-    if (result == 'toggle') await _toggle(week, i);
+    if (!mounted || result == null) return;
+    if (result == 'previous') {
+      await _stop(week - 1, 6, const []);
+    } else if (result == 'lesson') {
+      await _open(manualUrl(week));
+    } else if (result == 'note') {
+      await _writeNote(week);
+      if (mounted) await _stop(week, i, parts);
+    } else if (result == 'links' && focus != null) {
+      setState(() => _trail.add((focus.chapter!, focus.first)));
+    } else if (result == 'toggle') {
+      await _toggle(week, i);
+    } else {
+      final part = parts[int.parse(result)];
+      if (part.url != null) {
+        await _open(part.url!);
+      } else {
+        Navigator.pop(context, (part.chapter!, part.first));
+      }
+    }
   }
 
-  Widget _route(int week, List<(String, StudyVerse?, VoidCallback)> stops) {
+  Widget _route(int week, List<List<ReadingPart>> stops) {
     var next = 0;
     while (next < stops.length && _slots.containsKey('$week/$next')) {
       next++;
+    }
+    if (week == _today && !_slots.containsKey('$week/${_now.weekday % 7}')) {
+      next = _now.weekday % 7;
     }
     return LayoutBuilder(builder: (context, bounds) {
       final width = bounds.maxWidth;
       final textSize = MediaQuery.textScalerOf(context).scale(15);
       final compact = width < 310 || textSize > 19;
-      final stride = compact ? 110 + textSize * 3 : 94.0;
+      final stride = compact ? 120 + textSize * 4 : 94.0;
       final points = [
         for (var i = 0; i < stops.length; i++)
           Offset(width * (compact ? [0.36, 0.59, 0.64, 0.41][i % 4]
@@ -507,16 +621,18 @@ class _StudyPathState extends State<StudyPath> {
     });
   }
 
-  Widget _node(int week, int i, (String, StudyVerse?, VoidCallback) stop, Offset point,
+  Widget _node(int week, int i, List<ReadingPart> stop, Offset point,
       double width, bool compact, bool current) {
-    final (label, verse, read) = stop;
+    final label = _summary(i, stop);
+    final today = week == _today && i == _now.weekday % 7;
+    final date = '${dayNames[i].substring(0, 3)} · ${dayLabel(week, i)}';
     final done = _slots.containsKey('$week/$i');
     final left = point.dx < width / 2;
     final color = done ? const Color(0xff53bd21) : current ? _blue : const Color(0xffe1e9f1);
     final shadow = done ? const Color(0xff329112) : current
         ? const Color(0xff0476bb) : const Color(0xffb8c7d6);
     final state = done ? 'Completed' : current ? 'Up next' : 'Reading ${i + 1}';
-    void open() => _stop(week, i, label, verse, read);
+    void open() => _stop(week, i, stop);
     return Positioned(
       top: point.dy - 43, left: 0, right: 0,
       child: Stack(children: [
@@ -524,7 +640,7 @@ class _StudyPathState extends State<StudyPath> {
           left: point.dx - 43,
           top: 0,
           child: Semantics(
-            button: true, label: '$label, $state', onTap: open,
+            button: true, label: '$date, $label, $state', onTap: open,
             child: ExcludeSemantics(child: GestureDetector(
               key: ValueKey('slot-$week-$i'),
               onTap: open,
@@ -544,9 +660,9 @@ class _StudyPathState extends State<StudyPath> {
                   child: Container(
                     decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(36),
                         boxShadow: [BoxShadow(offset: const Offset(0, 6), color: shadow)]),
-                    child: Icon(done ? Icons.check_rounded : verse == null
-                        ? Icons.open_in_new_rounded : current ? Icons.auto_stories_rounded
-                        : Icons.star_rounded, size: 33,
+                    child: Icon(done ? Icons.check_rounded : i == 6
+                        ? Icons.forum_rounded : i == 0 ? Icons.church_rounded
+                        : current ? Icons.auto_stories_rounded : Icons.star_rounded, size: 33,
                         color: done || current ? Colors.white : const Color(0xff8399af)),
                   ),
                 ),
@@ -568,9 +684,9 @@ class _StudyPathState extends State<StudyPath> {
                 crossAxisAlignment: compact ? CrossAxisAlignment.center
                     : left ? CrossAxisAlignment.start : CrossAxisAlignment.end,
                 children: [
-                  if (current)
-                    const Text('UP NEXT', style: TextStyle(
-                        fontWeight: FontWeight.w900, color: Color(0xff0075b2), fontSize: 12)),
+                  Text(today ? 'TODAY · ${dayLabel(week, i)}' : date,
+                      style: TextStyle(fontWeight: FontWeight.w900,
+                          color: today ? const Color(0xff0075b2) : const Color(0xff536779), fontSize: 13)),
                   Text(label, textAlign: compact ? TextAlign.center : left ? TextAlign.left : TextAlign.right,
                       style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15,
                           color: done ? const Color(0xff257d13) : _ink)),

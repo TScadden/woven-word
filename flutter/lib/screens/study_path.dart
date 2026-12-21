@@ -363,6 +363,20 @@ class _StudyPathState extends State<StudyPath> {
               ),
             ),
           ),
+          for (final row in related.take(2))
+            ListTile(
+              contentPadding: const EdgeInsets.only(left: 4),
+              leading: const Icon(Icons.link_rounded, color: Color(0xff0875a8)),
+              title: Text(data.refName(row[0], row[1]),
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: _ink)),
+              subtitle: Text(_text((row[0], row[1])),
+                  maxLines: 2, overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => setState(() {
+                _trail.add(focus);
+                _trail.add((row[0], row[1]));
+              }),
+            ),
         ],
         const SizedBox(height: 16),
         if (_finished(_week))

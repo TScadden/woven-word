@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'screens/intro_screen.dart';
-import 'theme/ww_theme.dart';
+import 'screens/daily_home.dart';
+
 
 void main() {
   runApp(const WovenWordApp());
@@ -13,10 +13,10 @@ class WovenWordApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Woven Word',
+      title: 'Come, Follow Me Study',
       debugShowCheckedModeBanner: false,
-      theme: wwTheme(),
-      home: const IntroGate(),
+      theme: studyTheme(),
+      home: const StudyLaunch(),
     );
   }
 }

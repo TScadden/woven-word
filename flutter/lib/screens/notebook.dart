@@ -12,17 +12,17 @@ Future<String?> editStudyNote(BuildContext context, String title, String quote, 
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: WwColors.surface,
+    backgroundColor: const Color(0xfff1f7f3),
     showDragHandle: true,
     builder: (sheet) => SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(sheet).bottom),
       child: SafeArea(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title, style: const TextStyle(color: WwColors.goldBright,
+        Text(title, style: const TextStyle(color: Color(0xff137648),
             fontSize: 18, fontWeight: FontWeight.bold)),
         if (quote.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text('“$quote”', maxLines: 6, overflow: TextOverflow.ellipsis,
-              style: WwType.readerBody.copyWith(color: WwColors.navInk)),
+              style: WwType.readerBody.copyWith(color: WwColors.ink)),
         ],
         const SizedBox(height: 16),
         TextFormField(
@@ -58,7 +58,8 @@ Future<String?> editStudyNote(BuildContext context, String title, String quote, 
 
 class StudyNotebook extends StatefulWidget {
   const StudyNotebook({super.key, required this.bible, required this.store,
-      required this.prefs, this.extraName});
+      required this.prefs, this.extraName, this.onProfiles});
+  final VoidCallback? onProfiles;
   final BibleData bible;
   final UserDataStore store;
   final SharedPreferences prefs;
@@ -179,7 +180,11 @@ class _StudyNotebookState extends State<StudyNotebook> {
     final labels = ['All', 'Notes ${all.where((i) => i.note.isNotEmpty).length}',
         'Highlights ${all.where((i) => i.color != null).length}'];
     return Scaffold(
-      appBar: AppBar(title: const Text('Study notebook')),
+      appBar: AppBar(title: const Text('Study notebook'), actions: [
+        if (widget.onProfiles != null)
+          IconButton(tooltip: 'Manage profiles', icon: const Icon(Icons.manage_accounts_rounded),
+              onPressed: widget.onProfiles),
+      ]),
       body: SafeArea(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 700),
         child: ListView.builder(
@@ -193,7 +198,7 @@ class _StudyNotebookState extends State<StudyNotebook> {
                   const SizedBox(width: 12),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(data.profileName(id), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                    const Text('Saved on this device', style: WwType.captionOnDark),
+                    const Text('Saved on this device', style: TextStyle(color: Color(0xff526d5f))),
                   ])),
                 ]),
                 const SizedBox(height: 18),
@@ -218,7 +223,7 @@ class _StudyNotebookState extends State<StudyNotebook> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Material(
-                color: WwColors.surface,
+                color: const Color(0xfff1f7f3),
                 borderRadius: BorderRadius.circular(18),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(onTap: () => _edit(item), child: Padding(
@@ -226,18 +231,18 @@ class _StudyNotebookState extends State<StudyNotebook> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
                       Expanded(child: Text(item.title, style: const TextStyle(
-                          fontWeight: FontWeight.w800, color: WwColors.goldBright))),
-                      const Icon(Icons.edit_note_rounded, color: WwColors.mutedOnDark),
+                          fontWeight: FontWeight.w800, color: Color(0xff137648)))),
+                      const Icon(Icons.edit_note_rounded, color: Color(0xff476b58)),
                     ]),
                     if (item.text.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Text(item.text, style: WwType.readerBody.copyWith(
-                          backgroundColor: item.color, color: item.color == null ? WwColors.navInk : WwColors.ink)),
+                          backgroundColor: item.color, color: item.color == null ? WwColors.ink : WwColors.ink)),
                     ],
                     const SizedBox(height: 10),
                     Text(item.note.isEmpty ? '+ Add note' : item.note,
                         style: TextStyle(height: 1.4, fontSize: 16,
-                            color: item.note.isEmpty ? WwColors.goldBright : WwColors.navInk)),
+                            color: item.note.isEmpty ? const Color(0xff137648) : WwColors.ink)),
                   ]),
                 )),
               ),

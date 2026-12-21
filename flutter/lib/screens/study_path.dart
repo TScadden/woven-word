@@ -17,9 +17,19 @@ const _blue = Color(0xff119ce5);
 const _border = Color(0xffe0e6ea);
 
 class StudyPath extends StatefulWidget {
-  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today});
+  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today, this.read, this.initialLink});
 
   final String profileId;
+  final Future<void> Function(int, int, int?)? read;
+  final StudyVerse? initialLink;
+
+  Future<void> open(BuildContext context, StudyVerse p, [int? last]) async {
+    if (read == null) {
+      Navigator.pop(context, p);
+    } else {
+      await read!(p.$1, p.$2, last);
+    }
+  }
   final DateTime? today;
 
   final BibleData data;
@@ -34,6 +44,7 @@ class _StudyPathState extends State<StudyPath> {
   DateTime get _now => widget.today ?? DateTime.now();
   int get _today => weekAt(_now);
   late int _week = _today >= 0 ? _today : (_now.year >= 2027 ? lessons.length - 1 : 0);
+  late int _day = _today >= 0 ? _now.weekday % 7 : 0;
   final _slots = <String, int>{};
   SharedPreferences? _prefs;
   bool _saving = false;
@@ -54,6 +65,7 @@ class _StudyPathState extends State<StudyPath> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialLink != null) _trail.add(widget.initialLink!);
     _load();
     _scheduleRefresh();
   }
@@ -65,7 +77,7 @@ class _StudyPathState extends State<StudyPath> {
     _midnight = Timer(tomorrow.difference(date), () {
       if (!mounted) return;
       final previous = weekAt(date);
-      if (_week == previous && _today >= 0 && previous != _today) {
+      if (_week == previous && _today >= 0 && _day <= date.weekday % 7) {
         _go(_today);
       } else {
         setState(() {});
@@ -144,8 +156,15 @@ class _StudyPathState extends State<StudyPath> {
     ));
   }
 
-  void _go(int index) => setState(() {
+  void _move(int delta) {
+    final position = _week * 7 + _day + delta;
+    if (position < 0 || position >= lessons.length * 7) return;
+    _go(position ~/ 7, position % 7);
+  }
+
+  void _go(int index, [int? day]) => setState(() {
     _week = index;
+    _day = day ?? (index == _today ? _now.weekday % 7 : 0);
     _jump++;
   });
 
@@ -182,7 +201,7 @@ class _StudyPathState extends State<StudyPath> {
   }
 
   void _back() {
-    if (_trail.isEmpty) {
+    if (_trail.isEmpty || (widget.initialLink != null && _trail.length == 1)) {
       Navigator.pop(context);
     } else {
       setState(() => _trail.removeLast());
@@ -208,7 +227,7 @@ class _StudyPathState extends State<StudyPath> {
     return Theme(
       data: ThemeData.light(useMaterial3: true),
       child: PopScope<StudyVerse>(
-        canPop: !reading,
+        canPop: !reading || (widget.initialLink != null && _trail.length == 1),
         onPopInvokedWithResult: (popped, result) {
           if (!popped && _trail.isNotEmpty) _back();
         },
@@ -217,7 +236,10 @@ class _StudyPathState extends State<StudyPath> {
           appBar: AppBar(
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
-            leading: IconButton(onPressed: _back, icon: const Icon(Icons.arrow_back_rounded)),
+            automaticallyImplyLeading: false,
+            leading: reading || widget.read == null
+                ? IconButton(onPressed: _back, icon: const Icon(Icons.arrow_back_rounded))
+                : const Icon(Icons.auto_stories_rounded, color: Color(0xff137648)),
             title: Text(reading ? 'Connections' : 'Come, Follow Me',
                 style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 21, color: _ink)),
             actions: [
@@ -232,7 +254,7 @@ class _StudyPathState extends State<StudyPath> {
               Expanded(child: reading ? _links(_trail.last) : _path()),
               if (reading)
                 Padding(padding: const EdgeInsets.all(16),
-                  child: _button('READ IN CHAPTER', () => Navigator.pop(context, _trail.last), _blue)),
+                  child: _button('READ IN CHAPTER', () => widget.open(context, _trail.last), _blue)),
             ]),
           ))),
         ),
@@ -240,22 +262,12 @@ class _StudyPathState extends State<StudyPath> {
     );
   }
 
-  // Anchor the scrollable at the selected week. The reversed sliver grows
-  // upward so earlier weeks do not move today's first reading offscreen.
   int _jump = 0;
   Widget _path() {
-    const center = ValueKey('anchor-weeks');
     return CustomScrollView(
       key: PageStorageKey('study-${widget.profileId}-$_week-$_jump'),
-      center: center,
       slivers: [
-        if (_week > 0)
-          SliverList.builder(
-            itemCount: _week,
-            itemBuilder: (_, i) => _section(_week - 1 - i),
-          ),
         SliverList.builder(
-          key: center,
           itemCount: lessons.length - _week,
           itemBuilder: (_, i) => _section(_week + i),
         ),
@@ -305,15 +317,15 @@ class _StudyPathState extends State<StudyPath> {
             )),
         ]),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          IconButton(tooltip: 'Previous week', onPressed: week == 0 ? null : () => _go(week - 1),
+          IconButton(tooltip: 'Previous day', onPressed: week == 0 && _day == 0 ? null : () => _move(-1),
               icon: const Icon(Icons.chevron_left_rounded)),
           Expanded(child: TextButton(
             onPressed: () => _browse(year),
-            child: Text(weekLabel(week), textAlign: TextAlign.center,
+            child: Text('${dayNames[_day]} · ${dayLabel(week, _day)}', textAlign: TextAlign.center,
                 style: const TextStyle(fontFamily: 'Roboto', color: _ink, fontSize: 17,
                     fontWeight: FontWeight.w900)),
           )),
-          IconButton(tooltip: 'Next week', onPressed: week == lessons.length - 1 ? null : () => _go(week + 1),
+          IconButton(tooltip: 'Next day', onPressed: week == lessons.length - 1 && _day == 6 ? null : () => _move(1),
               icon: const Icon(Icons.chevron_right_rounded)),
         ]),
         ] else
@@ -584,17 +596,19 @@ class _StudyPathState extends State<StudyPath> {
       if (part.url != null) {
         await _open(part.url!);
       } else {
-        Navigator.pop(context, (part.chapter!, part.first));
+        await widget.open(context, (part.chapter!, part.first), part.last);
+        if (mounted && widget.read != null) await _stop(week, i, parts);
       }
     }
   }
 
   Widget _route(int week, List<List<ReadingPart>> stops) {
-    var next = 0;
+    final start = week == _week ? _day : 0;
+    var next = start;
     while (next < stops.length && _slots.containsKey('$week/$next')) {
       next++;
     }
-    if (week == _today && !_slots.containsKey('$week/${_now.weekday % 7}')) {
+    if (week == _today && start <= _now.weekday % 7 && !_slots.containsKey('$week/${_now.weekday % 7}')) {
       next = _now.weekday % 7;
     }
     return LayoutBuilder(builder: (context, bounds) {
@@ -603,20 +617,20 @@ class _StudyPathState extends State<StudyPath> {
       final compact = width < 310 || textSize > 19;
       final stride = compact ? 120 + textSize * 4 : 94.0;
       final points = [
-        for (var i = 0; i < stops.length; i++)
+        for (var i = start; i < stops.length; i++)
           Offset(width * (compact ? [0.36, 0.59, 0.64, 0.41][i % 4]
               : [0.46, 0.25, 0.31, 0.57, 0.74, 0.64, 0.41, 0.23][i % 8]),
-              47 + i * stride),
+              47 + (i - start) * stride),
       ];
       return SizedBox(
-        height: stops.length * stride,
+        height: (stops.length - start) * stride,
         child: CustomPaint(
           painter: _TrailPainter(points, [
-            for (var i = 0; i < stops.length; i++) _slots.containsKey('$week/$i'),
+            for (var i = start; i < stops.length; i++) _slots.containsKey('$week/$i'),
           ]),
           child: Stack(children: [
-            for (var i = 0; i < stops.length; i++)
-              _node(week, i, stops[i], points[i], width, compact, i == next),
+            for (var i = start; i < stops.length; i++)
+              _node(week, i, stops[i], points[i - start], width, compact, i == next),
           ]),
         ),
       );

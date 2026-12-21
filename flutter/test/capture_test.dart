@@ -12,7 +12,8 @@ import 'package:woven_word/data/scripture_text.dart';
 import 'package:woven_word/screens/study_path.dart';
 import 'package:woven_word/data/user_data.dart';
 import 'package:woven_word/screens/notebook.dart';
-import 'package:woven_word/theme/ww_theme.dart';
+import 'package:woven_word/screens/daily_home.dart';
+import 'package:woven_word/screens/daily_reader.dart';
 
 void main() {
   testWidgets('Capture study path and actual links', (tester) async {
@@ -97,6 +98,12 @@ void main() {
       await tester.tap(mark.evaluate().isEmpty ? find.text('UNDO COMPLETION') : mark);
       await tester.pumpAndSettle();
     }
+    expect(find.byKey(const ValueKey('slot-51-0')), findsNothing);
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('slot-51-0')), findsNothing);
+    await tester.tap(find.byTooltip('Previous day'));
+    await tester.pumpAndSettle();
     await checkSlot(0);
     expect(find.text('1-day streak'), findsOneWidget);
     await checkSlot(1);
@@ -106,6 +113,9 @@ void main() {
     await checkSlot(1);
     expect(find.text('0-day streak'), findsOneWidget);
     await checkSlot(0);
+    await tester.tap(find.byTooltip('Next day'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('slot-51-0')), findsNothing);
     await save('Daily-Path');
     await tester.tap(find.byKey(const ValueKey('slot-51-1')));
     await tester.pumpAndSettle();
@@ -130,8 +140,10 @@ void main() {
     await tester.tap(find.byTooltip('This week'));
     await tester.pumpAndSettle();
     expect(find.text('1 / 7'), findsWidgets);
-    await tester.tap(find.byTooltip('Next week'));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 6; i++) {
+      await tester.tap(find.byTooltip('Next day'));
+      await tester.pumpAndSettle();
+    }
     expect(find.text('Matthew 1; Luke 1'), findsWidgets);
     expect(find.text('1 / 7'), findsWidgets);
     await save('January-Days');
@@ -154,7 +166,7 @@ void main() {
     await reopen('capture', 22);
     expect(find.text('1-day streak'), findsOneWidget);
     expect(find.text('Finish a day'), findsOneWidget);
-    await checkSlot(1);
+    await checkSlot(2);
     expect(find.text('2-day streak'), findsOneWidget);
     await reopen('capture', 24);
     expect(find.text('0-day streak'), findsOneWidget);
@@ -205,7 +217,7 @@ void main() {
     user.setNote(id, 'kjv', verseKey(42, 3, 16), 'Compare this with 1 John 4:9 on Sunday.');
     await store.save();
     await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
-      key: UniqueKey(), debugShowCheckedModeBanner: false, theme: wwTheme(),
+      key: UniqueKey(), debugShowCheckedModeBanner: false, theme: studyTheme(),
       home: StudyNotebook(bible: data, store: store, prefs: prefs),
     )));
     await tester.pumpAndSettle();
@@ -221,5 +233,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('The LORD is my shepherd'), findsOneWidget);
     expect(find.text('For with God nothing shall be impossible.'), findsNothing);
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      key: UniqueKey(), debugShowCheckedModeBanner: false, theme: studyTheme(),
+      home: const StudySplash(),
+    )));
+    await save('Study-Splash');
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      key: UniqueKey(), debugShowCheckedModeBanner: false, theme: studyTheme(),
+      home: DailyReader(data: data, texts: input.$2, store: store,
+          chapter: data.books[41].start, first: 35, last: 39, links: (_, _) {}),
+    )));
+    await save('Daily-Reader');
+    await tester.tap(find.text('36'));
+    await tester.pumpAndSettle();
+    await save('Mark-Passage');
+    await tester.tap(find.text('Highlight and add note'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Look up Elisabeth next Sunday.');
+    await tester.tap(find.text('Save note'));
+    await tester.pumpAndSettle();
+    expect((await UserDataStore.load(prefs)).data.profiles[id]!.quotes, hasLength(3));
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      key: UniqueKey(), debugShowCheckedModeBanner: false, theme: studyTheme(),
+      home: DailyHome(data: data, texts: input.$2, store: store, prefs: prefs),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Come, Follow Me'), findsOneWidget);
+    await save('Study-Home');
+    await tester.tap(find.text('Scriptures'));
+    await tester.pumpAndSettle();
+    await save('Scripture-Shelf');
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Study notebook'), findsOneWidget);
+    await save('My-Profile');
+    await tester.pumpWidget(const SizedBox.shrink());
   }, skip: !const bool.fromEnvironment('CAPTURE'));
 }

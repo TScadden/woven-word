@@ -40,18 +40,18 @@ jobs:
       - name: Build an isolated Android preview without release credentials
         working-directory: flutter
         run: |
-          sed -i 's/applicationId = "com.tscadden.woven_word"/applicationId = "com.tscadden.woven_word.notebook"/' android/app/build.gradle.kts
-          sed -i 's/android:label="Woven Word"/android:label="Woven Word Notebook"/; s/android:name=".MainActivity"/android:name="com.tscadden.woven_word.MainActivity"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/applicationId = "com.tscadden.woven_word"/applicationId = "com.tscadden.woven_word.cfmstudy"/' android/app/build.gradle.kts
+          sed -i 's/android:name=".MainActivity"/android:name="com.tscadden.woven_word.MainActivity"/' android/app/src/main/AndroidManifest.xml
           flutter pub get
           flutter build apk --release --split-per-abi --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../Woven-Word-Notebook.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../Come-Follow-Me-Study.apk
       - name: Verify APK and package
         run: |
           TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$TOOLS/apksigner" verify --print-certs Woven-Word-Notebook.apk
-          "$TOOLS/aapt" dump badging Woven-Word-Notebook.apk > /tmp/package.txt
-          grep -F "package: name='com.tscadden.woven_word.notebook'" /tmp/package.txt
+          "$TOOLS/apksigner" verify --print-certs Come-Follow-Me-Study.apk
+          "$TOOLS/aapt" dump badging Come-Follow-Me-Study.apk > /tmp/package.txt
+          grep -F "package: name='com.tscadden.woven_word.cfmstudy'" /tmp/package.txt
           grep -F "launchable-activity: name='com.tscadden.woven_word.MainActivity'" /tmp/package.txt
-          sha256sum Woven-Word-Notebook.apk
+          sha256sum Come-Follow-Me-Study.apk
       - uses: actions/upload-artifact@v4
-        with: { name: android-preview, path: Woven-Word-Notebook.apk, if-no-files-found: error }
+        with: { name: android-preview, path: Come-Follow-Me-Study.apk, if-no-files-found: error }

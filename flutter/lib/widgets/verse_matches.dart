@@ -80,18 +80,18 @@ class _VerseMatchesState extends State<VerseMatches> {
       children: [
         Text(count == 0 ? 'No matching verses. Try a shorter phrase.'
             : 'Bible verses · $count · ${widget.translation.label}',
-            style: WwType.controlLabel),
+            style: WwType.controlLabel.copyWith(color: Theme.of(context).colorScheme.onSurface)),
         for (final (ch, v, line) in _hits.take(_limit)) ...[
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(widget.data.refName(ch, v),
-                style: const TextStyle(color: WwColors.goldBright)),
+                style: TextStyle(color: Theme.of(context).colorScheme.primary)),
             subtitle: Text(line, maxLines: 4, overflow: TextOverflow.ellipsis,
                 textDirection: widget.translation.isRtl ? TextDirection.rtl : null,
-                style: WwType.readerBody.copyWith(color: WwColors.navInk, fontSize: 16)),
+                style: WwType.readerBody.copyWith(color: Theme.of(context).colorScheme.onSurface, fontSize: 16)),
             onTap: () => widget.open(ch, v),
           ),
-          const Divider(color: WwColors.borderDarkSoft),
+          const Divider(),
         ],
         if (_limit < count)
           TextButton(onPressed: () => setState(() => _limit += 10),

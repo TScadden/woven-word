@@ -8,8 +8,6 @@ import '../data/user_data.dart';
 import '../widgets/verse_matches.dart';
 import 'notebook.dart';
 
-const _green = Color(0xff137648);
-const _ink = Color(0xff203c34);
 const _tints = [Color(0xffffdf88), Color(0xffb1e8a7), Color(0xffa9dcff),
     Color(0xffffbacc), Color(0xffd4baff)];
 
@@ -96,7 +94,7 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
               for (final i in books)
                 ExpansionTile(
                   title: Text(data.books[i].name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  leading: const Icon(Icons.menu_book_rounded, color: _green),
+                  leading: Icon(Icons.menu_book_rounded, color: Theme.of(context).colorScheme.primary),
                   children: [Wrap(spacing: 6, children: [
                     for (var n = 1; n <= data.books[i].chapters; n++)
                       ActionChip(label: Text('$n'), onPressed: () => _open(data.books[i].start + n - 1, 1)),
@@ -135,6 +133,8 @@ class _DailyReaderState extends State<DailyReader> {
   late int start = widget.first;
   late int? end = widget.last;
   double font = 20;
+  Color get _green => Theme.of(context).colorScheme.primary;
+  Color get _ink => Theme.of(context).colorScheme.onSurface;
   int revision = 0;
   UserData get data => widget.store.data;
   String get id => data.activeProfileId;
@@ -168,11 +168,11 @@ class _DailyReaderState extends State<DailyReader> {
     final title = widget.data.refName(ch, v);
     final action = await showModalBottomSheet<int>(
       context: context, isScrollControlled: true, useSafeArea: true, showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (sheet) => SafeArea(child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: const TextStyle(color: _green, fontSize: 18, fontWeight: FontWeight.w900)),
+          Text(title, style: TextStyle(color: _green, fontSize: 18, fontWeight: FontWeight.w900)),
           const SizedBox(height: 10),
           Text(quote, maxLines: 5, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontFamily: 'Georgia', fontSize: 19, height: 1.45)),
@@ -181,7 +181,7 @@ class _DailyReaderState extends State<DailyReader> {
             for (final color in HlColor.values)
               IconButton.filled(
                 tooltip: 'Highlight ${color.key}',
-                style: IconButton.styleFrom(backgroundColor: _tints[color.index], foregroundColor: _ink),
+                style: IconButton.styleFrom(backgroundColor: _tints[color.index], foregroundColor: Colors.black87),
                 icon: Icon(existing?.color == color ? Icons.check : Icons.border_color_rounded),
                 onPressed: () => Navigator.pop(sheet, color.index),
               ),
@@ -230,7 +230,7 @@ class _DailyReaderState extends State<DailyReader> {
       builder: (sheet) => SafeArea(child: SingleChildScrollView(child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(widget.data.refName(ch, v), style: const TextStyle(
+              child: Text(widget.data.refName(ch, v), style: TextStyle(
                   color: _green, fontSize: 20, fontWeight: FontWeight.w900))),
           if (verseNote != null)
             ListTile(title: const Text('Verse note'), subtitle: Text(verseNote),
@@ -267,7 +267,7 @@ class _DailyReaderState extends State<DailyReader> {
       final b = s.end == -1 ? line.length : s.end.clamp(a, line.length);
       if (a > at) children.add(TextSpan(text: line.substring(at, a)));
       children.add(TextSpan(text: line.substring(a, b),
-          style: TextStyle(backgroundColor: _tints[s.color.index])));
+          style: TextStyle(color: Colors.black87, backgroundColor: _tints[s.color.index])));
       at = b;
     }
     children.add(TextSpan(text: line.substring(at)));
@@ -303,10 +303,10 @@ class _DailyReaderState extends State<DailyReader> {
           ),
         )),
         Column(children: [
-          IconButton(tooltip: 'Verse $v connections', icon: const Icon(Icons.link_rounded, color: _green),
+          IconButton(tooltip: 'Verse $v connections', icon: Icon(Icons.link_rounded, color: _green),
               onPressed: () => widget.links(ch, v)),
           if (hasNote)
-            IconButton(tooltip: 'Verse $v notes', icon: const Icon(Icons.sticky_note_2_outlined, color: _green),
+            IconButton(tooltip: 'Verse $v notes', icon: Icon(Icons.sticky_note_2_outlined, color: _green),
                 onPressed: () => _notes(v, line)),
         ]),
       ]),
@@ -322,7 +322,7 @@ class _DailyReaderState extends State<DailyReader> {
     final last = (end ?? lines.length).clamp(1, lines.length);
     final first = start.clamp(1, last);
     return Scaffold(
-      backgroundColor: const Color(0xfffffefa),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         title: Text(bible.chapterName(ch)),
         actions: [
@@ -338,13 +338,13 @@ class _DailyReaderState extends State<DailyReader> {
             Container(
               margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: const Color(0xffe6f6eb), borderRadius: BorderRadius.circular(18)),
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(18)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(end != null ? 'DAILY READING  ·  KJV' : 'SCRIPTURES  ·  KJV',
-                    style: const TextStyle(color: _green, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+                    style: TextStyle(color: _green, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
                 const SizedBox(height: 6),
                 Text('${bible.refName(ch, first)}${last == first ? '' : '–$last'}',
-                    style: const TextStyle(fontSize: 22, color: _ink, fontWeight: FontWeight.w900)),
+                    style: TextStyle(fontSize: 22, color: _ink, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
                 const Text('Hold words to highlight or add a note. Tap a verse number for the whole verse.'),
               ]),

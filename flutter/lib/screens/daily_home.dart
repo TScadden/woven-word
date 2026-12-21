@@ -7,10 +7,11 @@ import '../data/user_data.dart';
 import 'daily_reader.dart';
 import 'notebook.dart';
 import 'study_path.dart';
+import 'study_settings.dart';
 
 const studyGreen = Color(0xff137648);
 
-ThemeData studyTheme() => ThemeData(
+ThemeData studyTheme({bool dark = false}) => dark ? ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: studyGreen, brightness: Brightness.dark, surface: const Color(0xff111d24), primary: const Color(0xff89dfa8)), scaffoldBackgroundColor: const Color(0xff111d24)) : ThemeData(
   useMaterial3: true,
   colorScheme: ColorScheme.fromSeed(seedColor: studyGreen, primary: studyGreen,
       surface: Colors.white, secondaryContainer: const Color(0xffd5f5df)),
@@ -31,6 +32,7 @@ class StudyLaunch extends StatefulWidget {
 class _StudyLaunchState extends State<StudyLaunch> {
   Future<DailyHome> _load() async {
     final input = await (BibleData.load(), ScriptureText.load(), SharedPreferences.getInstance()).wait;
+    darkStudy.value = input.$3.getBool("study.dark") ?? true;
     final store = await UserDataStore.load(input.$3);
     return DailyHome(data: input.$1, texts: input.$2, store: store, prefs: input.$3);
   }
@@ -177,7 +179,7 @@ class _DailyHomeState extends State<DailyHome> {
           store: widget.store, prefs: widget.prefs, onProfiles: _profiles),
     ]),
     bottomNavigationBar: NavigationBar(
-      backgroundColor: Colors.white, indicatorColor: const Color(0xffd5f5df),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       height: 70, selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i),
       destinations: const [
         NavigationDestination(icon: Icon(Icons.route_rounded), label: 'Study'),

@@ -272,6 +272,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Study notebook'), findsOneWidget);
     await save('My-Profile');
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      key: UniqueKey(), debugShowCheckedModeBanner: false, theme: studyTheme(dark: true),
+      home: DailyHome(data: data, texts: input.$2, store: store, prefs: prefs),
+    )));
+    await tester.pumpAndSettle();
+    await save('Dark-Study');
+    await tester.tap(find.byIcon(Icons.ac_unit).first);
+    await tester.pumpAndSettle();
+    await save('Freezes');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2027'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Seminary mode'));
+    await tester.pumpAndSettle();
+    await save('Settings');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Seminary'), findsOneWidget);
+    await save('Seminary');
     await tester.pumpWidget(const SizedBox.shrink());
   }, skip: !const bool.fromEnvironment('CAPTURE'));
 }

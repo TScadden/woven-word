@@ -40,18 +40,18 @@ jobs:
       - name: Build an isolated Android preview without release credentials
         working-directory: flutter
         run: |
-          sed -i 's/applicationId = "com.tscadden.woven_word"/applicationId = "com.tscadden.woven_word.cfmstudy"/' android/app/build.gradle.kts
-          sed -i 's/android:name=".MainActivity"/android:name="com.tscadden.woven_word.MainActivity"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/applicationId = "com.tscadden.woven_word"/applicationId = "com.tscadden.woven_word.cfmsettings"/' android/app/build.gradle.kts
+          sed -i 's/android:label="Come, Follow Me Study"/android:label="CFM Study 2"/; s/android:name=".MainActivity"/android:name="com.tscadden.woven_word.MainActivity"/' android/app/src/main/AndroidManifest.xml
           flutter pub get
           flutter build apk --release --split-per-abi --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../Come-Follow-Me-Study.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../Come-Follow-Me-Settings.apk
       - name: Verify APK and package
         run: |
           TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$TOOLS/apksigner" verify --print-certs Come-Follow-Me-Study.apk
-          "$TOOLS/aapt" dump badging Come-Follow-Me-Study.apk > /tmp/package.txt
-          grep -F "package: name='com.tscadden.woven_word.cfmstudy'" /tmp/package.txt
+          "$TOOLS/apksigner" verify --print-certs Come-Follow-Me-Settings.apk
+          "$TOOLS/aapt" dump badging Come-Follow-Me-Settings.apk > /tmp/package.txt
+          grep -F "package: name='com.tscadden.woven_word.cfmsettings'" /tmp/package.txt
           grep -F "launchable-activity: name='com.tscadden.woven_word.MainActivity'" /tmp/package.txt
-          sha256sum Come-Follow-Me-Study.apk
+          sha256sum Come-Follow-Me-Settings.apk
       - uses: actions/upload-artifact@v4
-        with: { name: android-preview, path: Come-Follow-Me-Study.apk, if-no-files-found: error }
+        with: { name: android-preview, path: Come-Follow-Me-Settings.apk, if-no-files-found: error }

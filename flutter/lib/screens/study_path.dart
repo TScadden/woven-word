@@ -9,9 +9,15 @@ import '../data/bible_data.dart';
 import '../data/come_follow_me.dart';
 import '../data/scripture_text.dart';
 
+import 'study_settings.dart';
+import 'streak.dart';
+import '../data/seminary.dart';
+import '../data/library_search.dart';
+import '../data/tradition.dart';
+
 typedef StudyVerse = (int, int);
 
-const _ink = Color(0xff283745);
+
 const _green = Color(0xff58bd19);
 const _blue = Color(0xff119ce5);
 const _border = Color(0xffe0e6ea);
@@ -39,7 +45,98 @@ class StudyPath extends StatefulWidget {
   State<StudyPath> createState() => _StudyPathState();
 }
 
-class _StudyPathState extends State<StudyPath> {
+class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
+  Color get _ink => Theme.of(context).colorScheme.onSurface;
+  bool get _dark => Theme.of(context).brightness == Brightness.dark;
+  FreezeStore? _store;
+  Schedule? get _schedule => _prefs == null ? null : Schedule(_prefs!, _now);
+  int get _first => _schedule?.pin == 2027 ? 52 : 0;
+  int get _end => _schedule?.pin == 2026 ? 52 : lessons.length;
+  late int _seen;
+  int _class = 0;
+  void _reset() {
+    _seen = studyDay(_now);
+    final s = _schedule;
+    if (s != null && s.seminary) {
+      final plan = s.plan;
+      final i = plan.indexWhere((v) => studyDay(v.$1) >= _seen);
+      _class = i < 0 && plan.isNotEmpty ? plan.length - 1 : i < 0 ? 0 : i;
+    }
+    _go(_today >= _first && _today < _end ? _today : _first);
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      if (_seen != studyDay(_now)) _reset();
+      _scheduleRefresh();
+    }
+  }
+  Future<void> _settings() async {
+    final s = _schedule;
+    if (s == null) return;
+    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => StudySettings(s)));
+    if (mounted) _reset();
+  }
+  Set<int> get _history => {..._previousDays, ..._slots.values};
+  Widget _streak() {
+    final store = _store;
+    final status = Streak(_history, studyDay(_now), store?.credits ?? []);
+    return Card(margin: const EdgeInsets.symmetric(vertical: 10),
+      color: _dark ? const Color(0xff392c23) : const Color(0xfffff3de),
+      child: ListTile(
+        leading: const Icon(Icons.local_fire_department_rounded, color: Colors.orange, size: 32),
+        title: Text('${status.length}-day streak', style: const TextStyle(fontWeight: FontWeight.w900)),
+        subtitle: Text(_history.contains(studyDay(_now)) ? 'Today complete' : 'Finish a day'),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.ac_unit, color: Colors.lightBlue), Text(' ${status.available}'), const Icon(Icons.chevron_right)]),
+        onTap: store == null ? null : () async {
+          await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => StreakScreen(_history, store)));
+          if (mounted) setState(() {});
+        }));
+  }
+  Widget _seminary(Schedule s) {
+    final plan = s.plan;
+    if (plan.isEmpty) return Center(child: TextButton(onPressed: _settings, child: const Text('Set class days')));
+    final start = _class.clamp(0, plan.length - 1);
+    final year = s.year;
+    final refs = curriculum[year]!;
+    final dates = MaterialLocalizations.of(context);
+    return ListView.builder(key: ValueKey('$year-$start'), padding: const EdgeInsets.symmetric(horizontal: 16),
+      itemCount: plan.length - start + 1, itemBuilder: (context, i) {
+        if (i == 0) {
+          return Column(children: [
+            Row(children: [
+              IconButton(tooltip: 'Previous class', onPressed: start == 0 ? null : () => setState(() => _class--), icon: const Icon(Icons.chevron_left)),
+              Expanded(child: Text('$year · ${year == 2026 ? "Old" : "New"} Testament', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold))),
+              IconButton(tooltip: 'Next class', onPressed: start+1 >= plan.length ? null : () => setState(() => _class++), icon: const Icon(Icons.chevron_right)),
+            ]),
+            _streak(),
+            ListTile(title: const Text('Class schedule'), subtitle: Text('Lesson ${plan[start].$2} of ${refs.length}'),
+              trailing: const Icon(Icons.tune), onTap: _settings),
+          ]);
+        }
+        final (date, n) = plan[start+i-1];
+        final ref = refs[n-1];
+        final done = _slots.containsKey('$year/$n');
+        final address = verseAddress(widget.data, WwTradition.none,
+          ref.split(RegExp(r'[–;,]')).first.replaceAll(': ', ':').replaceFirstMapped(RegExp(r' (\d+)$'), (m) => ' ${m[1]}:1'));
+        return Card(margin: const EdgeInsets.only(bottom: 12), child: Padding(padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              CircleAvatar(child: done ? const Icon(Icons.check) : Text('$n')),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(dates.formatMediumDate(date)), Text(ref, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18))])),
+            ]),
+            Wrap(alignment: WrapAlignment.spaceBetween, children: [
+              if (address != null) TextButton(onPressed: () => widget.open(context, address), child: const Text('Read chapter')),
+              TextButton(onPressed: () => _open(teacherManual(year)), child: Text('Manual · Lesson $n')),
+            ]),
+            FilledButton.tonal(onPressed: _saving ? null : () => _toggle(year, n),
+              child: Text(done ? 'Undo completion' : 'Complete lesson')),
+          ])));
+      });
+  }
   final _trail = <StudyVerse>[];
   DateTime get _now => widget.today ?? DateTime.now();
   int get _today => weekAt(_now);
@@ -65,23 +162,21 @@ class _StudyPathState extends State<StudyPath> {
   @override
   void initState() {
     super.initState();
+    _seen = studyDay(_now);
+    WidgetsBinding.instance.addObserver(this);
     if (widget.initialLink != null) _trail.add(widget.initialLink!);
     _load();
     _scheduleRefresh();
   }
 
   void _scheduleRefresh() {
+    _midnight?.cancel();
     if (widget.today != null) return;
     final date = _now;
     final tomorrow = DateTime(date.year, date.month, date.day + 1);
     _midnight = Timer(tomorrow.difference(date), () {
       if (!mounted) return;
-      final previous = weekAt(date);
-      if (_week == previous && _today >= 0 && _day <= date.weekday % 7) {
-        _go(_today);
-      } else {
-        setState(() {});
-      }
+      _reset();
       _scheduleRefresh();
     });
   }
@@ -89,6 +184,8 @@ class _StudyPathState extends State<StudyPath> {
   @override
   void dispose() {
     _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _store?.dispose();
     super.dispose();
   }
 
@@ -101,12 +198,14 @@ class _StudyPathState extends State<StudyPath> {
       if (!mounted) return;
       setState(() {
         _prefs = prefs;
+        _store = FreezeStore(prefs, widget.profileId);
         for (final entry in saved) {
           final parts = entry.split(':');
           final day = int.tryParse(parts.last);
           if (parts.length == 2 && day != null) _slots[parts.first] = day;
         }
       });
+      _reset();
     } catch (_) {
       if (mounted) _warn();
     }
@@ -158,7 +257,7 @@ class _StudyPathState extends State<StudyPath> {
 
   void _move(int delta) {
     final position = _week * 7 + _day + delta;
-    if (position < 0 || position >= lessons.length * 7) return;
+    if (position < _first * 7 || position >= _end * 7) return;
     _go(position ~/ 7, position % 7);
   }
 
@@ -172,14 +271,14 @@ class _StudyPathState extends State<StudyPath> {
     final start = year == 2026 ? 0 : 52;
     final value = await showModalBottomSheet<int>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => Theme(data: ThemeData.light(), child: FractionallySizedBox(
+      builder: (_) => Theme(data: Theme.of(context), child: FractionallySizedBox(
         heightFactor: 0.78,
         child: Column(children: [
           Text('$year · ${year == 2026 ? 'Old' : 'New'} Testament',
-              style: const TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 20)),
+              style: TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 20)),
           Expanded(child: ListView.builder(
             itemCount: 52,
             itemBuilder: (context, i) {
@@ -224,34 +323,38 @@ class _StudyPathState extends State<StudyPath> {
   @override
   Widget build(BuildContext context) {
     final reading = _trail.isNotEmpty;
+    final s = _schedule;
+    final seminary = s?.seminary == true;
     return Theme(
-      data: ThemeData.light(useMaterial3: true),
+      data: Theme.of(context),
       child: PopScope<StudyVerse>(
         canPop: !reading || (widget.initialLink != null && _trail.length == 1),
         onPopInvokedWithResult: (popped, result) {
           if (!popped && _trail.isNotEmpty) _back();
         },
         child: Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           appBar: AppBar(
-            backgroundColor: Colors.white,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             surfaceTintColor: Colors.transparent,
             automaticallyImplyLeading: false,
             leading: reading || widget.read == null
                 ? IconButton(onPressed: _back, icon: const Icon(Icons.arrow_back_rounded))
                 : const Icon(Icons.auto_stories_rounded, color: Color(0xff137648)),
-            title: Text(reading ? 'Connections' : 'Come, Follow Me',
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 21, color: _ink)),
+            titleSpacing: 0,
+            title: Text(reading ? 'Connections' : seminary ? 'Seminary' : 'Come, Follow Me',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: _ink)),
             actions: [
-              if (!reading && _today >= 0)
-                IconButton(tooltip: 'This week', onPressed: () => _go(_today),
+              if (!reading)
+                IconButton(tooltip: 'This week', onPressed: _reset,
                     icon: const Icon(Icons.today_rounded, color: _blue)),
+              if (!reading) IconButton(tooltip: "Settings", onPressed: _settings, icon: const Icon(Icons.settings_outlined)),
             ],
           ),
           body: SafeArea(child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Column(children: [
-              Expanded(child: reading ? _links(_trail.last) : _path()),
+              Expanded(child: reading ? _links(_trail.last) : seminary ? _seminary(s!) : _path()),
               if (reading)
                 Padding(padding: const EdgeInsets.all(16),
                   child: _button('READ IN CHAPTER', () => widget.open(context, _trail.last), _blue)),
@@ -268,7 +371,7 @@ class _StudyPathState extends State<StudyPath> {
       key: PageStorageKey('study-${widget.profileId}-$_week-$_jump'),
       slivers: [
         SliverList.builder(
-          itemCount: lessons.length - _week,
+          itemCount: _end - _week,
           itemBuilder: (_, i) => _section(_week + i),
         ),
       ],
@@ -283,9 +386,6 @@ class _StudyPathState extends State<StudyPath> {
     final old = week < 52;
     final year = old ? 2026 : 2027;
     final count = List.generate(52, (i) => i + (old ? 0 : 52)).where(_finished).length;
-    final history = {..._previousDays, ..._slots.values};
-    final streak = dailyStreak(history, _now);
-    final earned = history.contains(studyDay(_now));
 
     final focus = switch (week) {
       51 => (data.books[22].start + 60, 1),
@@ -299,33 +399,16 @@ class _StudyPathState extends State<StudyPath> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (week == _week) ...[
-        Row(children: [
-          for (final y in [2026, 2027])
-            Expanded(child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  backgroundColor: y == year ? const Color(0xffdff4ff) : const Color(0xfff2f5f7),
-                  foregroundColor: y == year ? const Color(0xff006ca6) : _ink,
-                ),
-                onPressed: () => y == year ? _browse(y) : _go(y == 2026 ? 0 : 52),
-                child: Text('$y · ${y == 2026 ? 'Old' : 'New'} Testament',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w800, fontSize: 13)),
-              ),
-            )),
-        ]),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          IconButton(tooltip: 'Previous day', onPressed: week == 0 && _day == 0 ? null : () => _move(-1),
+          IconButton(tooltip: 'Previous day', onPressed: week == _first && _day == 0 ? null : () => _move(-1),
               icon: const Icon(Icons.chevron_left_rounded)),
           Expanded(child: TextButton(
             onPressed: () => _browse(year),
             child: Text('${dayNames[_day]} · ${dayLabel(week, _day)}', textAlign: TextAlign.center,
-                style: const TextStyle(fontFamily: 'Roboto', color: _ink, fontSize: 17,
+                style: TextStyle(fontFamily: 'Roboto', color: _ink, fontSize: 17,
                     fontWeight: FontWeight.w900)),
           )),
-          IconButton(tooltip: 'Next day', onPressed: week == lessons.length - 1 && _day == 6 ? null : () => _move(1),
+          IconButton(tooltip: 'Next day', onPressed: week == _end - 1 && _day == 6 ? null : () => _move(1),
               icon: const Icon(Icons.chevron_right_rounded)),
         ]),
         ] else
@@ -357,27 +440,12 @@ class _StudyPathState extends State<StudyPath> {
             ]),
           ]),
         ),
-        if (week == _week) ...[
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(color: const Color(0xfffff3de),
-              borderRadius: BorderRadius.circular(16)),
-          child: Row(children: [
-            const Icon(Icons.local_fire_department_rounded, color: Color(0xffe56a05), size: 30),
-            const SizedBox(width: 8),
-            Expanded(child: Text('$streak-day streak',
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: _ink))),
-            Text(earned ? 'Today complete' : 'Finish a day',
-                style: const TextStyle(color: Color(0xff904109), fontWeight: FontWeight.w700)),
-          ]),
-        ),
-        ],
-        const SizedBox(height: 16),
+        if (week == _week) _streak(),
+        const SizedBox(height: 8),
         Row(children: [
           Expanded(child: _heading('Daily study')),
           Text('${_completed(week)} / 7',
-              style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xff238349))),
+              style: TextStyle(fontWeight: FontWeight.w900, color: _dark ? const Color(0xff91dafa) : const Color(0xff238349))),
         ]),
         const SizedBox(height: 6),
         if (week > 0 && _today == week && _now.weekday == DateTime.sunday)
@@ -396,7 +464,7 @@ class _StudyPathState extends State<StudyPath> {
           _heading('Explore connections'),
           const SizedBox(height: 10),
           Material(
-            color: const Color(0xffe4f6ff),
+            color: _dark ? const Color(0xff193645) : const Color(0xffe4f6ff),
             borderRadius: BorderRadius.circular(18),
             child: InkWell(
               borderRadius: BorderRadius.circular(18),
@@ -405,13 +473,13 @@ class _StudyPathState extends State<StudyPath> {
                 padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${data.refName(focus.$1, focus.$2)} · KJV',
-                      style: const TextStyle(color: Color(0xff006ca6), fontWeight: FontWeight.w900, fontSize: 17)),
+                      style: TextStyle(color: _dark ? const Color(0xff91dafa) : const Color(0xff006ca6), fontWeight: FontWeight.w900, fontSize: 17)),
                   const SizedBox(height: 6),
                   Text(_text(focus), maxLines: 4, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: _ink, fontSize: 16, height: 1.36)),
+                      style: TextStyle(color: _ink, fontSize: 16, height: 1.36)),
                   const SizedBox(height: 10),
-                  Text('${related.length} linked verses  →', style: const TextStyle(
-                      color: Color(0xff006ca6), fontWeight: FontWeight.w900)),
+                  Text('${related.length} linked verses  →', style: TextStyle(
+                      color: _dark ? const Color(0xff91dafa) : const Color(0xff006ca6), fontWeight: FontWeight.w900)),
                 ]),
               ),
             ),
@@ -421,7 +489,7 @@ class _StudyPathState extends State<StudyPath> {
               contentPadding: const EdgeInsets.only(left: 4),
               leading: const Icon(Icons.link_rounded, color: Color(0xff0875a8)),
               title: Text(data.refName(row[0], row[1]),
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: _ink)),
+                  style: TextStyle(fontWeight: FontWeight.w800, color: _ink)),
               subtitle: Text(_text((row[0], row[1])),
                   maxLines: 2, overflow: TextOverflow.ellipsis),
               trailing: const Icon(Icons.chevron_right_rounded),
@@ -433,7 +501,7 @@ class _StudyPathState extends State<StudyPath> {
         ],
         const SizedBox(height: 16),
         if (_finished(week))
-          const Text('Week complete', style: TextStyle(color: Color(0xff238349),
+          Text('Week complete', style: TextStyle(color: _dark ? _green : const Color(0xff238349),
               fontSize: 18, fontWeight: FontWeight.bold)),
         if (week + 1 < lessons.length)
           const Divider(height: 20, color: _border),
@@ -441,7 +509,7 @@ class _StudyPathState extends State<StudyPath> {
     );
   }
 
-  Widget _heading(String title) => Text(title, style: const TextStyle(
+  Widget _heading(String title) => Text(title, style: TextStyle(
       color: _ink, fontSize: 19, fontWeight: FontWeight.w900));
 
   String _noteKey(int week) => 'cfm.discussion.$week.${widget.profileId}';
@@ -452,7 +520,7 @@ class _StudyPathState extends State<StudyPath> {
     final value = await showDialog<String>(
       context: context,
       builder: (ctx) => Theme(
-        data: ThemeData.light(),
+        data: Theme.of(context),
         child: AlertDialog(
           scrollable: true,
           title: const Text('For Sunday'),
@@ -480,12 +548,12 @@ class _StudyPathState extends State<StudyPath> {
   }
 
   Widget _discussion(int week) => Material(
-    color: const Color(0xffedf5ff),
+    color: _dark ? const Color(0xff193645) : const Color(0xffedf5ff),
     borderRadius: BorderRadius.circular(16),
     child: ListTile(
       leading: const Icon(Icons.forum_rounded, color: Color(0xff0875a8)),
       title: Text('Discuss ${dayLabel(week, 7)} · ${lessons[week].title}',
-          style: const TextStyle(color: _ink, fontWeight: FontWeight.bold)),
+          style: TextStyle(color: _ink, fontWeight: FontWeight.bold)),
       subtitle: Text(_note(week).isEmpty ? 'Review last week’s lesson' : _note(week),
           maxLines: 3, overflow: TextOverflow.ellipsis),
       trailing: const Icon(Icons.chevron_right_rounded),
@@ -518,9 +586,9 @@ class _StudyPathState extends State<StudyPath> {
     final focus = parts.where((p) => p.chapter != null).firstOrNull;
     final result = await showModalBottomSheet<String>(
       context: context, isScrollControlled: true, useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (sheet) => Theme(
-        data: ThemeData.light(),
+        data: Theme.of(context),
         child: SafeArea(child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -530,17 +598,17 @@ class _StudyPathState extends State<StudyPath> {
                   icon: const Icon(Icons.close_rounded)),
             ]),
             if (i == 0 && week > 0) ...[
-              Text('At church · ${lessons[week - 1].title}', style: const TextStyle(
-                  fontWeight: FontWeight.bold, color: Color(0xff0875a8))),
+              Text('At church · ${lessons[week - 1].title}', style: TextStyle(
+                  fontWeight: FontWeight.bold, color: _dark ? const Color(0xff91dafa) : const Color(0xff0875a8))),
               if (_note(week - 1).isNotEmpty) Text(_note(week - 1)),
               TextButton(onPressed: () => Navigator.pop(sheet, 'previous'),
                   child: const Text('Review last week')),
               const Divider(),
             ],
             Text('${i == 0 ? 'Start this week · ' : ''}${lessons[week].title}',
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: _ink)),
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: _ink)),
             const SizedBox(height: 10),
-            Text(_tasks[i], style: const TextStyle(fontSize: 16, height: 1.4, color: _ink)),
+            Text(_tasks[i], style: TextStyle(fontSize: 16, height: 1.4, color: _ink)),
             if (review) ...[
               const SizedBox(height: 12),
               Text('Discuss at church · ${dayLabel(week, 7)}',
@@ -563,7 +631,7 @@ class _StudyPathState extends State<StudyPath> {
             if (focus != null) ...[
               Text('Starting verse · KJV', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
-              Text(_text((focus.chapter!, focus.first)), style: const TextStyle(color: _ink, fontSize: 17, height: 1.4)),
+              Text(_text((focus.chapter!, focus.first)), style: TextStyle(color: _ink, fontSize: 17, height: 1.4)),
               TextButton(onPressed: () => Navigator.pop(sheet, 'links'),
                   child: const Text('Explore connections')),
             ],
@@ -702,10 +770,10 @@ class _StudyPathState extends State<StudyPath> {
                 children: [
                   Text(today ? 'TODAY · ${dayLabel(week, i)}' : date,
                       style: TextStyle(fontWeight: FontWeight.w900,
-                          color: today ? const Color(0xff0075b2) : const Color(0xff536779), fontSize: 13)),
+                          color: _dark ? const Color(0xffadd8ed) : today ? const Color(0xff0075b2) : const Color(0xff536779), fontSize: 13)),
                   Text(label, textAlign: compact ? TextAlign.center : left ? TextAlign.left : TextAlign.right,
                       style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15,
-                          color: done ? const Color(0xff257d13) : _ink)),
+                          color: done ? (_dark ? _green : const Color(0xff257d13)) : _ink)),
                 ]),
             )),
           ),
@@ -729,19 +797,19 @@ class _StudyPathState extends State<StudyPath> {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: const Color(0xffe3f6ff),
+              decoration: BoxDecoration(color: _dark ? const Color(0xff193645) : const Color(0xffe3f6ff),
                   border: Border.all(color: _blue, width: 2),
                   borderRadius: BorderRadius.circular(22)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${data.refName(p.$1, p.$2)} · KJV', style: const TextStyle(
-                    fontSize: 23, color: Color(0xff0078bd), fontWeight: FontWeight.w900)),
+                Text('${data.refName(p.$1, p.$2)} · KJV', style: TextStyle(
+                    fontSize: 23, color: _dark ? const Color(0xff91dafa) : const Color(0xff0078bd), fontWeight: FontWeight.w900)),
                 const SizedBox(height: 10),
-                Text(_text(p), style: const TextStyle(fontSize: 19, height: 1.42,
+                Text(_text(p), style: TextStyle(fontSize: 19, height: 1.42,
                     color: _ink, fontWeight: FontWeight.w600)),
               ]),
             ),
             const SizedBox(height: 22),
-            Text('${links.length} linked verses', style: const TextStyle(
+            Text('${links.length} linked verses', style: TextStyle(
                 fontSize: 21, color: _ink, fontWeight: FontWeight.w900)),
             const SizedBox(height: 14),
           ]);
@@ -750,7 +818,7 @@ class _StudyPathState extends State<StudyPath> {
         final target = (row[0], row[1]);
         return Container(
           margin: const EdgeInsets.only(bottom: 14),
-          decoration: BoxDecoration(color: Colors.white,
+          decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: _border, width: 2),
               boxShadow: const [BoxShadow(color: _border, offset: Offset(0, 3))]),
@@ -762,7 +830,7 @@ class _StudyPathState extends State<StudyPath> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             leading: Icon(Icons.link_rounded, size: 30, color: i.isOdd ? _blue : _green),
             title: Text(data.refName(target.$1, target.$2),
-                style: const TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 18)),
+                style: TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 18)),
             subtitle: Text(_text(target), maxLines: 2, overflow: TextOverflow.ellipsis),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => setState(() => _trail.add(target)),

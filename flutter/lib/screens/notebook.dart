@@ -12,12 +12,12 @@ Future<String?> editStudyNote(BuildContext context, String title, String quote, 
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: const Color(0xfff1f7f3),
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
     showDragHandle: true,
     builder: (sheet) => SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(sheet).bottom),
       child: SafeArea(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title, style: const TextStyle(color: Color(0xff137648),
+        Text(title, style: TextStyle(color: Theme.of(context).colorScheme.primary,
             fontSize: 18, fontWeight: FontWeight.bold)),
         if (quote.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -198,7 +198,7 @@ class _StudyNotebookState extends State<StudyNotebook> {
                   const SizedBox(width: 12),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(data.profileName(id), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                    const Text('Saved on this device', style: TextStyle(color: Color(0xff526d5f))),
+                    const Text('Saved on this device'),
                   ])),
                 ]),
                 const SizedBox(height: 18),
@@ -223,26 +223,26 @@ class _StudyNotebookState extends State<StudyNotebook> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Material(
-                color: const Color(0xfff1f7f3),
+                color: Theme.of(context).colorScheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(18),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(onTap: () => _edit(item), child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
-                      Expanded(child: Text(item.title, style: const TextStyle(
-                          fontWeight: FontWeight.w800, color: Color(0xff137648)))),
+                      Expanded(child: Text(item.title, style: TextStyle(
+                          fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary))),
                       const Icon(Icons.edit_note_rounded, color: Color(0xff476b58)),
                     ]),
                     if (item.text.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Text(item.text, style: WwType.readerBody.copyWith(
-                          backgroundColor: item.color, color: item.color == null ? WwColors.ink : WwColors.ink)),
+                          backgroundColor: item.color, color: item.color == null ? Theme.of(context).colorScheme.onSurface : WwColors.ink)),
                     ],
                     const SizedBox(height: 10),
                     Text(item.note.isEmpty ? '+ Add note' : item.note,
                         style: TextStyle(height: 1.4, fontSize: 16,
-                            color: item.note.isEmpty ? const Color(0xff137648) : WwColors.ink)),
+                            color: item.note.isEmpty ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface)),
                   ]),
                 )),
               ),

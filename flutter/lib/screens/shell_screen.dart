@@ -1608,7 +1608,8 @@ class _WwShellState extends State<WwShell> {
           : () async {
               final verse = await Navigator.of(context).push<StudyVerse>(
                 MaterialPageRoute<StudyVerse>(
-                  builder: (_) => StudyPath(data: d, texts: _ctl._texts!),
+                  builder: (_) => StudyPath(data: d, texts: _ctl._texts!,
+                      profileId: _ctl.userData.activeProfileId),
                 ),
               );
               if (mounted && verse != null) {

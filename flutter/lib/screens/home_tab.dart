@@ -657,7 +657,7 @@ class HomeTabState extends State<HomeTab>
               child: FilledButton.icon(
                 onPressed: widget.onStudy,
                 icon: const Icon(Icons.route_rounded),
-                label: const Text('Study path · The life of Jesus'),
+                label: const Text('Come, Follow Me · Weekly study'),
               ),
             ),
           if (widget.verseOfDay != null) ...[

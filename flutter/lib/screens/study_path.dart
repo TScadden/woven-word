@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../data/bible_data.dart';
+import '../data/come_follow_me.dart';
 import '../data/scripture_text.dart';
 
 typedef StudyVerse = (int, int);
@@ -11,7 +15,10 @@ const _blue = Color(0xff119ce5);
 const _border = Color(0xffe0e6ea);
 
 class StudyPath extends StatefulWidget {
-  const StudyPath({super.key, required this.data, required this.texts});
+  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today});
+
+  final String profileId;
+  final DateTime? today;
 
   final BibleData data;
   final ScriptureText texts;
@@ -21,25 +28,105 @@ class StudyPath extends StatefulWidget {
 }
 
 class _StudyPathState extends State<StudyPath> {
-  static const _lessons = [
-    ('John 3', 16, 'God’s love', Icons.favorite_rounded),
-    ('Luke 2', 11, 'The birth of Jesus', Icons.star_rounded),
-    ('Matthew 3', 16, 'Baptism', Icons.water_drop_rounded),
-    ('Matthew 5', 14, 'A light to the world', Icons.wb_sunny_rounded),
-    ('John 11', 25, 'The resurrection', Icons.eco_rounded),
-  ];
-
-  final _seen = <int>{};
   final _trail = <StudyVerse>[];
-  int _step = 0;
+  late final int _today = weekAt(widget.today ?? DateTime.now());
+  late int _week = _today >= 0 ? _today : 0;
+  final _done = <int>{};
+  SharedPreferences? _prefs;
+  String get _key => 'cfm.2026-27.${widget.profileId}';
 
-  void _start(int i) {
-    final item = _lessons[i];
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
-      _step = (i + 1) % _lessons.length;
-      _seen.add(i);
-      _trail.add((widget.data.parseSearch(item.$1)!, item.$2));
+      _prefs = prefs;
+      for (final s in prefs.getStringList(_key) ?? const <String>[]) {
+        final id = int.tryParse(s);
+        if (id != null) _done.add(id);
+      }
     });
+  }
+
+  Future<void> _toggle() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final week = _week;
+    final add = !_done.contains(week);
+    setState(() {
+      if (add) {
+        _done.add(week);
+      } else {
+        _done.remove(week);
+      }
+    });
+    try {
+      if (await prefs.setStringList(_key, _done.map((i) => '$i').toList())) return;
+    } catch (_) {
+      // Surface failed writes and restore the previous state.
+    }
+    if (!mounted) return;
+    setState(() {
+      if (add) {
+        _done.remove(week);
+      } else {
+        _done.add(week);
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save this week. Please retry.')));
+  }
+
+  Future<void> _open(String url) async {
+    try {
+      if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // Keep the address accessible when no browser is installed.
+    }
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (_) => AlertDialog(
+      title: const Text('Open this address in your browser'),
+      content: SelectableText(url),
+    ));
+  }
+
+  void _go(int index) => setState(() => _week = index);
+
+  Future<void> _browse(int year) async {
+    final start = year == 2026 ? 0 : 52;
+    final value = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => Theme(data: ThemeData.light(), child: FractionallySizedBox(
+        heightFactor: 0.78,
+        child: Column(children: [
+          Text('$year · ${year == 2026 ? 'Old' : 'New'} Testament',
+              style: const TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 20)),
+          Expanded(child: ListView.builder(
+            itemCount: 52,
+            itemBuilder: (context, i) {
+              final id = start + i;
+              return ListTile(
+                selected: id == _week,
+                leading: CircleAvatar(child: Text('${i + 1}')),
+                title: Text(lessons[id].title),
+                subtitle: Text(weekLabel(id)),
+                trailing: _done.contains(id) ? const Icon(Icons.check_circle, color: _green) : null,
+                onTap: () => Navigator.pop(context, id),
+              );
+            },
+          )),
+        ]),
+      )),
+    );
+    if (mounted && value != null) _go(value);
   }
 
   void _back() {
@@ -79,29 +166,21 @@ class _StudyPathState extends State<StudyPath> {
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
             leading: IconButton(onPressed: _back, icon: const Icon(Icons.arrow_back_rounded)),
-            title: Text(reading ? 'Connections' : 'Woven Word',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 24,
-                    color: reading ? _ink : const Color(0xff379613))),
+            title: Text(reading ? 'Connections' : 'Come, Follow Me',
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 21, color: _ink)),
             actions: [
-              const Icon(Icons.auto_stories_rounded, color: _blue),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text('${_seen.length} / ${_lessons.length}',
-                    style: const TextStyle(color: _ink, fontWeight: FontWeight.bold)),
-              ),
+              if (!reading && _today >= 0)
+                IconButton(tooltip: 'This week', onPressed: () => _go(_today),
+                    icon: const Icon(Icons.today_rounded, color: _blue)),
             ],
           ),
           body: SafeArea(child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Column(children: [
               Expanded(child: reading ? _links(_trail.last) : _path()),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: reading
-                    ? _button('READ IN CHAPTER', () => Navigator.pop(context, _trail.last), _blue)
-                    : _button(_seen.isEmpty ? 'START STUDY' : 'CONTINUE',
-                        () => _start(_step), _green),
-              ),
+              if (reading)
+                Padding(padding: const EdgeInsets.all(16),
+                  child: _button('READ IN CHAPTER', () => Navigator.pop(context, _trail.last), _blue)),
             ]),
           ))),
         ),
@@ -109,59 +188,141 @@ class _StudyPathState extends State<StudyPath> {
     );
   }
 
-  Widget _path() => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: const Color(0xff42a514),
-            borderRadius: BorderRadius.circular(22)),
-        child: const Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('STUDY PATH', style: TextStyle(color: Colors.white, letterSpacing: 1.6,
-                fontSize: 13, fontWeight: FontWeight.w800)),
-            SizedBox(height: 6),
-            Text('The life of Jesus', style: TextStyle(color: Colors.white,
-                fontWeight: FontWeight.w900, fontSize: 24)),
-          ])),
-          Icon(Icons.menu_book_rounded, color: Colors.white, size: 42),
+  Widget _path() {
+    final lesson = lessons[_week];
+    final data = widget.data;
+    final readings = lesson.readings(data).toList();
+    final selected = const {0, 13, 51, 64, 103}.contains(_week);
+    final old = _week < 52;
+    final year = old ? 2026 : 2027;
+    final count = _done.where((i) => (i < 52) == old).length;
+    final focus = switch (_week) {
+      51 => (data.books[22].start + 60, 1),
+      52 => (data.books[41].start, 37),
+      57 => (data.books[42].start + 2, 16),
+      _ => readings.firstOrNull,
+    };
+    final related = focus == null ? <List<int>>[] : data.verseConnections(focus.$1, focus.$2);
+    return ListView(
+      key: ValueKey(_week),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 22),
+      children: [
+        Row(children: [
+          for (final y in [2026, 2027])
+            Expanded(child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: y == year ? const Color(0xffdff4ff) : const Color(0xfff2f5f7),
+                  foregroundColor: y == year ? const Color(0xff006ca6) : _ink,
+                ),
+                onPressed: () => y == year ? _browse(y) : _go(y == 2026 ? 0 : 52),
+                child: Text('$y · ${y == 2026 ? 'Old' : 'New'} Testament',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w800, fontSize: 13)),
+              ),
+            )),
         ]),
-      ),
-      const SizedBox(height: 24),
-      for (var i = 0; i < _lessons.length; i++) _node(i),
-    ],
-  );
-
-  Widget _node(int i) {
-    final (chapter, verse, title, icon) = _lessons[i];
-    final color = _seen.contains(i) ? _green : i == _step ? _blue : const Color(0xff8599ab);
-    return Padding(
-      padding: EdgeInsets.only(left: [4.0, 42.0, 66.0, 42.0, 4.0][i], bottom: 26),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () => _start(i),
-        child: Row(children: [
-          Container(
-            height: 72, width: 76,
-            decoration: BoxDecoration(
-              color: color, borderRadius: BorderRadius.circular(36),
-              boxShadow: [BoxShadow(color: Color.alphaBlend(Colors.black26, color),
-                  offset: const Offset(0, 6))],
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          IconButton(tooltip: 'Previous week', onPressed: _week == 0 ? null : () => _go(_week - 1),
+              icon: const Icon(Icons.chevron_left_rounded)),
+          Expanded(child: TextButton(
+            onPressed: () => _browse(year),
+            child: Text('${weekLabel(_week)}  ▾', textAlign: TextAlign.center,
+                style: const TextStyle(fontFamily: 'Roboto', color: _ink, fontSize: 17,
+                    fontWeight: FontWeight.w900)),
+          )),
+          IconButton(tooltip: 'Next week', onPressed: _week == lessons.length - 1 ? null : () => _go(_week + 1),
+              icon: const Icon(Icons.chevron_right_rounded)),
+        ]),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 14, 12, 12),
+          decoration: BoxDecoration(color: const Color(0xff238349),
+              borderRadius: BorderRadius.circular(21)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${_week == _today ? 'THIS WEEK  ·  ' : ''}LESSON ${_week % 52 + 1}',
+                style: const TextStyle(color: Colors.white, fontSize: 12,
+                    letterSpacing: 1.3, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(lesson.title, style: const TextStyle(color: Colors.white,
+                fontSize: 23, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: LinearProgressIndicator(value: count / 52, minHeight: 7,
+                  borderRadius: BorderRadius.circular(5), color: Colors.white,
+                  backgroundColor: Colors.white30)),
+              const SizedBox(width: 12),
+              Text('$count / 52 weeks', style: const TextStyle(color: Colors.white)),
+            ]),
+          ]),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.menu_book_rounded, color: Color(0xff238349)),
+          title: const Text('Official lesson', style: TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: const Text('ChurchofJesusChrist.org'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: () => _open(manualUrl(_week)),
+        ),
+        _heading(selected ? 'Selected passages' : 'Weekly reading'),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final p in readings)
+            _chip(selected ? data.refName(p.$1, p.$2) : data.chapterName(p.$1),
+                Icons.auto_stories_rounded, () => Navigator.pop(context, p)),
+          for (final (label, url) in lesson.external)
+            _chip(label, Icons.open_in_new_rounded, () => _open(url)),
+        ]),
+        if (focus != null) ...[
+          const SizedBox(height: 18),
+          _heading('Explore connections'),
+          const SizedBox(height: 10),
+          Material(
+            color: const Color(0xffe4f6ff),
+            borderRadius: BorderRadius.circular(18),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => setState(() => _trail.add(focus)),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${data.refName(focus.$1, focus.$2)} · KJV',
+                      style: const TextStyle(color: Color(0xff006ca6), fontWeight: FontWeight.w900, fontSize: 17)),
+                  const SizedBox(height: 6),
+                  Text(_text(focus), maxLines: 4, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _ink, fontSize: 16, height: 1.36)),
+                  const SizedBox(height: 10),
+                  Text('${related.length} linked verses  →', style: const TextStyle(
+                      color: Color(0xff006ca6), fontWeight: FontWeight.w900)),
+                ]),
+              ),
             ),
-            child: Icon(_seen.contains(i) ? Icons.check_rounded : icon,
-                size: 36, color: Colors.white),
           ),
-          const SizedBox(width: 18),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('$chapter:$verse', style: TextStyle(color: i == _step ? const Color(0xff0078bd) : _ink, fontSize: 16,
-                fontWeight: FontWeight.w900)),
-            Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w700,
-                fontSize: 16)),
-          ])),
-        ]),
-      ),
+        ],
+        const SizedBox(height: 16),
+        _button(_done.contains(_week) ? 'COMPLETED · UNDO' : 'MARK WEEK COMPLETE',
+            _toggle, const Color(0xff238349)),
+        if (_week + 1 < lessons.length)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Next · ${weekLabel(_week + 1)}'),
+            subtitle: Text(lessons[_week + 1].title),
+            trailing: const Icon(Icons.arrow_forward_rounded),
+            onTap: () => _go(_week + 1),
+          ),
+      ],
     );
   }
+
+  Widget _heading(String title) => Text(title, style: const TextStyle(
+      color: _ink, fontSize: 19, fontWeight: FontWeight.w900));
+
+  Widget _chip(String text, IconData icon, VoidCallback action) => ActionChip(
+    avatar: Icon(icon, color: const Color(0xff0875a8), size: 17),
+    label: Text(text, style: const TextStyle(fontFamily: 'Roboto',
+        color: _ink, fontWeight: FontWeight.w700)),
+    onPressed: action,
+  );
 
   String _text(StudyVerse p) =>
       widget.texts.verseText(WwTranslation.kjv, widget.data, p.$1, p.$2);

@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:woven_word/data/bible_data.dart';
+import 'package:woven_word/data/come_follow_me.dart';
 import 'package:woven_word/data/scripture_text.dart';
 import 'package:woven_word/screens/study_path.dart';
 
@@ -30,10 +32,26 @@ void main() {
       final texts = await ScriptureText.load();
       return (data, texts);
     });
+    SharedPreferences.setMockInitialValues({});
+    final data = input!.$1;
+    expect(lessons, hasLength(104));
+    for (final lesson in lessons) {
+      final entries = lesson.readings(data).toList();
+      expect(entries.isNotEmpty || lesson.external.isNotEmpty, isTrue);
+      for (final (book, first, last, _) in lesson.ranges) {
+        if (book < 66) {
+          expect(first, inInclusiveRange(1, data.books[book].chapters));
+          expect(last, lessThanOrEqualTo(data.books[book].chapters));
+        }
+      }
+      for (final (ch, verse) in entries) {
+        expect(verse, inInclusiveRange(1, data.chapters[ch].v));
+      }
+    }
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: StudyPath(data: input!.$1, texts: input.$2),
+      home: StudyPath(data: data, texts: input.$2, profileId: 'capture', today: DateTime(2026, 12, 21)),
     )));
     Future<void> save(String name) async {
       await tester.pumpAndSettle();
@@ -46,10 +64,14 @@ void main() {
         image.dispose();
       });
     }
-    await save('Study-Path');
-    await tester.tap(find.text('START STUDY'));
+    await save('Christmas-2026');
+    await tester.tap(find.byTooltip('Next week'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('John 3:16'), findsWidgets);
-    await save('Connections');
+    expect(find.text('Matthew 1; Luke 1'), findsWidgets);
+    await save('New-Testament-2027');
+    await tester.tap(find.text('Luke 1:37 · KJV'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connections'), findsOneWidget);
+    await save('Weekly-Connections');
   });
 }

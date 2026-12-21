@@ -56,10 +56,10 @@ class _StudyPathState extends State<StudyPath> {
         backgroundColor: color, foregroundColor: Colors.white,
         minimumSize: const Size.fromHeight(54),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 16),
+        textStyle: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 16),
       ),
       onPressed: action,
-      child: Text(label),
+      child: Text(label, style: const TextStyle(fontFamily: 'Roboto')),
     );
   }
 
@@ -153,7 +153,7 @@ class _StudyPathState extends State<StudyPath> {
           ),
           const SizedBox(width: 18),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('$chapter:$verse', style: TextStyle(color: color, fontSize: 16,
+            Text('$chapter:$verse', style: TextStyle(color: i == _step ? const Color(0xff0078bd) : _ink, fontSize: 16,
                 fontWeight: FontWeight.w900)),
             Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w700,
                 fontSize: 16)),

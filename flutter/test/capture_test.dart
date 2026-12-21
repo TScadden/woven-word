@@ -89,9 +89,27 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.text('1 / 6'), findsOneWidget);
+    final firstNew = find.byKey(const ValueKey('slot-52-0'));
+    await tester.scrollUntilVisible(firstNew, 280,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    await save('Cross-Year-Path');
+    await tester.ensureVisible(firstNew);
+    await tester.pumpAndSettle();
+    await tester.tap(firstNew);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MARK COMPLETE'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 2'), findsWidgets);
+    await tester.tap(find.byTooltip('This week'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 6'), findsOneWidget);
     await tester.tap(find.byTooltip('Next week'));
     await tester.pumpAndSettle();
     expect(find.text('Matthew 1; Luke 1'), findsWidgets);
+    expect(find.text('1 / 2'), findsWidgets);
     await save('New-Testament-Path');
     await tester.ensureVisible(find.text('Luke 1:37 · KJV'));
     await tester.pumpAndSettle();

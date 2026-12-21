@@ -101,10 +101,10 @@ class _StudyPathState extends State<StudyPath> {
         const SnackBar(content: Text('Study progress unavailable. Reopen to retry.')));
   }
 
-  Future<void> _toggle(int index) async {
+  Future<void> _toggle(int week, int index) async {
     final prefs = _prefs;
     if (prefs == null || _saving) return;
-    final key = '$_week/$index';
+    final key = '$week/$index';
     final next = Map.of(_slots);
     if (next.remove(key) == null) next[key] = studyDay(_now);
     setState(() => _saving = true);
@@ -140,7 +140,10 @@ class _StudyPathState extends State<StudyPath> {
     ));
   }
 
-  void _go(int index) => setState(() => _week = index);
+  void _go(int index) => setState(() {
+    _week = index;
+    _jump++;
+  });
 
   Future<void> _browse(int year) async {
     final start = year == 2026 ? 0 : 52;
@@ -233,28 +236,52 @@ class _StudyPathState extends State<StudyPath> {
     );
   }
 
+  // Anchor the scrollable at the selected week. The reversed sliver grows
+  // upward so earlier weeks do not move today's first reading offscreen.
+  int _jump = 0;
   Widget _path() {
-    final lesson = lessons[_week];
+    const center = ValueKey('anchor-weeks');
+    return CustomScrollView(
+      key: PageStorageKey('study-$_jump'),
+      center: center,
+      slivers: [
+        if (_week > 0)
+          SliverList.builder(
+            itemCount: _week,
+            itemBuilder: (_, i) => _section(_week - 1 - i),
+          ),
+        SliverList.builder(
+          key: center,
+          itemCount: lessons.length - _week,
+          itemBuilder: (_, i) => _section(_week + i),
+        ),
+      ],
+    );
+  }
+
+  Widget _section(int week) {
+    final lesson = lessons[week];
     final data = widget.data;
     final readings = lesson.readings(data).toList();
-    final selected = const {0, 13, 51, 64, 103}.contains(_week);
-    final old = _week < 52;
+    final selected = const {0, 13, 51, 64, 103}.contains(week);
+    final old = week < 52;
     final year = old ? 2026 : 2027;
     final count = List.generate(52, (i) => i + (old ? 0 : 52)).where(_finished).length;
     final streak = dailyStreak(_slots.values, _now);
     final earned = _slots.containsValue(studyDay(_now));
     final external = lesson.external.toList();
-    final focus = switch (_week) {
+    final focus = switch (week) {
       51 => (data.books[22].start + 60, 1),
       52 => (data.books[41].start, 37),
       57 => (data.books[42].start + 2, 16),
       _ => readings.firstOrNull,
     };
     final related = focus == null ? <List<int>>[] : data.verseConnections(focus.$1, focus.$2);
-    return ListView(
-      key: ValueKey(_week),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 22),
-      children: [
+    return Padding(
+      key: ValueKey('week-$week'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (week == _week) ...[
         Row(children: [
           for (final y in [2026, 2027])
             Expanded(child: Padding(
@@ -273,23 +300,31 @@ class _StudyPathState extends State<StudyPath> {
             )),
         ]),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          IconButton(tooltip: 'Previous week', onPressed: _week == 0 ? null : () => _go(_week - 1),
+          IconButton(tooltip: 'Previous week', onPressed: week == 0 ? null : () => _go(week - 1),
               icon: const Icon(Icons.chevron_left_rounded)),
           Expanded(child: TextButton(
             onPressed: () => _browse(year),
-            child: Text(weekLabel(_week), textAlign: TextAlign.center,
+            child: Text(weekLabel(week), textAlign: TextAlign.center,
                 style: const TextStyle(fontFamily: 'Roboto', color: _ink, fontSize: 17,
                     fontWeight: FontWeight.w900)),
           )),
-          IconButton(tooltip: 'Next week', onPressed: _week == lessons.length - 1 ? null : () => _go(_week + 1),
+          IconButton(tooltip: 'Next week', onPressed: week == lessons.length - 1 ? null : () => _go(week + 1),
               icon: const Icon(Icons.chevron_right_rounded)),
         ]),
+        ] else
+          TextButton.icon(
+            key: ValueKey('jump-$week'),
+            onPressed: () => _go(week),
+            icon: const Icon(Icons.calendar_month_rounded),
+            label: Text('${weekLabel(week)} · $year',
+                style: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w800)),
+          ),
         Container(
           padding: const EdgeInsets.fromLTRB(18, 14, 12, 12),
           decoration: BoxDecoration(color: const Color(0xff238349),
               borderRadius: BorderRadius.circular(21)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${_week == _today ? 'THIS WEEK  ·  ' : ''}LESSON ${_week % 52 + 1}',
+            Text('${week == _today ? 'THIS WEEK  ·  ' : ''}${old ? 'OLD' : 'NEW'} TESTAMENT · ${week % 52 + 1}',
                 style: const TextStyle(color: Colors.white, fontSize: 12,
                     letterSpacing: 1.3, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
@@ -305,6 +340,7 @@ class _StudyPathState extends State<StudyPath> {
             ]),
           ]),
         ),
+        if (week == _week) ...[
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -319,14 +355,15 @@ class _StudyPathState extends State<StudyPath> {
                 style: const TextStyle(color: Color(0xff904109), fontWeight: FontWeight.w700)),
           ]),
         ),
+        ],
         const SizedBox(height: 16),
         Row(children: [
           Expanded(child: _heading(selected ? 'Selected passages' : 'Weekly reading')),
-          Text('${_completed(_week)} / ${_sizes[_week]}',
+          Text('${_completed(week)} / ${_sizes[week]}',
               style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xff238349))),
         ]),
         const SizedBox(height: 6),
-        _route([
+        _route(week, [
           for (final p in readings)
             (selected ? data.refName(p.$1, p.$2) : data.chapterName(p.$1),
                 p, () => Navigator.pop(context, p)),
@@ -339,7 +376,7 @@ class _StudyPathState extends State<StudyPath> {
           title: const Text('Official lesson', style: TextStyle(fontWeight: FontWeight.bold)),
           subtitle: const Text('ChurchofJesusChrist.org'),
           trailing: const Icon(Icons.open_in_new_rounded),
-          onTap: () => _open(manualUrl(_week)),
+          onTap: () => _open(manualUrl(week)),
         ),
         if (focus != null) ...[
           const SizedBox(height: 18),
@@ -382,26 +419,20 @@ class _StudyPathState extends State<StudyPath> {
             ),
         ],
         const SizedBox(height: 16),
-        if (_finished(_week))
+        if (_finished(week))
           const Text('Week complete', style: TextStyle(color: Color(0xff238349),
               fontSize: 18, fontWeight: FontWeight.bold)),
-        if (_week + 1 < lessons.length)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('Next · ${weekLabel(_week + 1)}'),
-            subtitle: Text(lessons[_week + 1].title),
-            trailing: const Icon(Icons.arrow_forward_rounded),
-            onTap: () => _go(_week + 1),
-          ),
-      ],
+        if (week + 1 < lessons.length)
+          const Divider(height: 20, color: _border),
+      ]),
     );
   }
 
   Widget _heading(String title) => Text(title, style: const TextStyle(
       color: _ink, fontSize: 19, fontWeight: FontWeight.w900));
 
-  Future<void> _stop(int i, String label, StudyVerse? verse, VoidCallback read) async {
-    final done = _slots.containsKey('$_week/$i');
+  Future<void> _stop(int week, int i, String label, StudyVerse? verse, VoidCallback read) async {
+    final done = _slots.containsKey('$week/$i');
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -442,12 +473,12 @@ class _StudyPathState extends State<StudyPath> {
     if (!mounted) return;
     if (result == 'read') read();
     if (result == 'links' && verse != null) setState(() => _trail.add(verse));
-    if (result == 'toggle') await _toggle(i);
+    if (result == 'toggle') await _toggle(week, i);
   }
 
-  Widget _route(List<(String, StudyVerse?, VoidCallback)> stops) {
+  Widget _route(int week, List<(String, StudyVerse?, VoidCallback)> stops) {
     var next = 0;
-    while (next < stops.length && _slots.containsKey('$_week/$next')) {
+    while (next < stops.length && _slots.containsKey('$week/$next')) {
       next++;
     }
     return LayoutBuilder(builder: (context, bounds) {
@@ -465,27 +496,27 @@ class _StudyPathState extends State<StudyPath> {
         height: stops.length * stride,
         child: CustomPaint(
           painter: _TrailPainter(points, [
-            for (var i = 0; i < stops.length; i++) _slots.containsKey('$_week/$i'),
+            for (var i = 0; i < stops.length; i++) _slots.containsKey('$week/$i'),
           ]),
           child: Stack(children: [
             for (var i = 0; i < stops.length; i++)
-              _node(i, stops[i], points[i], width, compact, i == next),
+              _node(week, i, stops[i], points[i], width, compact, i == next),
           ]),
         ),
       );
     });
   }
 
-  Widget _node(int i, (String, StudyVerse?, VoidCallback) stop, Offset point,
+  Widget _node(int week, int i, (String, StudyVerse?, VoidCallback) stop, Offset point,
       double width, bool compact, bool current) {
     final (label, verse, read) = stop;
-    final done = _slots.containsKey('$_week/$i');
+    final done = _slots.containsKey('$week/$i');
     final left = point.dx < width / 2;
     final color = done ? const Color(0xff53bd21) : current ? _blue : const Color(0xffe1e9f1);
     final shadow = done ? const Color(0xff329112) : current
         ? const Color(0xff0476bb) : const Color(0xffb8c7d6);
     final state = done ? 'Completed' : current ? 'Up next' : 'Reading ${i + 1}';
-    void open() => _stop(i, label, verse, read);
+    void open() => _stop(week, i, label, verse, read);
     return Positioned(
       top: point.dy - 43, left: 0, right: 0,
       child: Stack(children: [
@@ -495,7 +526,7 @@ class _StudyPathState extends State<StudyPath> {
           child: Semantics(
             button: true, label: '$label, $state', onTap: open,
             child: ExcludeSemantics(child: GestureDetector(
-              key: ValueKey('slot-$_week-$i'),
+              key: ValueKey('slot-$week-$i'),
               onTap: open,
               child: AnimatedContainer(
                 duration: MediaQuery.disableAnimationsOf(context)

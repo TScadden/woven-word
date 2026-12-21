@@ -28,6 +28,10 @@ void main() {
             (bytes.existsSync() ? bytes : fallback).readAsBytesSync())));
       }
       await font.load();
+      final serif = FontLoader('Georgia')
+        ..addFont(Future.value(ByteData.sublistView(
+            File('/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf').readAsBytesSync())));
+      await serif.load();
       final icons = FontLoader('MaterialIcons')
         ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
       await icons.load();

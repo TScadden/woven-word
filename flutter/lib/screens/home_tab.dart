@@ -48,6 +48,7 @@ class HomeTab extends StatefulWidget {
     required this.onOpenChapter,
     required this.onResume,
     this.onSearch,
+    this.onStudy,
     required this.onOpenProfiles,
     required this.onOpenMyNotes,
     required this.onOpenVerseOfDay,
@@ -92,6 +93,7 @@ class HomeTab extends StatefulWidget {
   final void Function(int ch) onOpenChapter;
   final VoidCallback onResume;
   final VoidCallback? onSearch;
+  final VoidCallback? onStudy;
   final VoidCallback onOpenProfiles;
   final VoidCallback onOpenMyNotes;
   final void Function(int chapter, int verse) onOpenVerseOfDay;
@@ -649,6 +651,15 @@ class HomeTabState extends State<HomeTab>
           _ambientStage(data),
           const SizedBox(height: 16),
           _resumeCard(),
+          if (widget.onStudy != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: FilledButton.icon(
+                onPressed: widget.onStudy,
+                icon: const Icon(Icons.route_rounded),
+                label: const Text('Study path · The life of Jesus'),
+              ),
+            ),
           if (widget.verseOfDay != null) ...[
             const SizedBox(height: 16),
             _verseOfDayCard(),

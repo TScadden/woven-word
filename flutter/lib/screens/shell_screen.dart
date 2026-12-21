@@ -22,6 +22,7 @@ import '../theme/ww_theme.dart';
 import 'all_highlights_screen.dart';
 import 'conference_screens.dart';
 import 'home_tab.dart';
+import 'study_path.dart';
 import 'library_tab.dart';
 import 'my_notes_screen.dart';
 import 'plan_detail_screen.dart';
@@ -1601,6 +1602,19 @@ class _WwShellState extends State<WwShell> {
       onOpenChapter: (ch) => _ctl.openChapter(ch),
       onResume: _ctl._resume,
       onSearch: _ctl.jumpToReference,
+      onStudy: d == null || d.books.length < 66 ||
+              _ctl._texts == null || _ctl.tradition == WwTradition.jewish
+          ? null
+          : () async {
+              final verse = await Navigator.of(context).push<StudyVerse>(
+                MaterialPageRoute<StudyVerse>(
+                  builder: (_) => StudyPath(data: d, texts: _ctl._texts!),
+                ),
+              );
+              if (mounted && verse != null) {
+                _ctl.openChapter(verse.$1, verse: verse.$2);
+              }
+            },
       onOpenProfiles: _ctl._openProfiles,
       onOpenMyNotes: _ctl._openMyNotes,
       onOpenVerseOfDay: (ch, v) => _ctl.openChapter(ch, verse: v),

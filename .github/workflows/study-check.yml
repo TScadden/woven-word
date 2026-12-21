@@ -15,6 +15,13 @@ jobs:
       - working-directory: flutter
         run: flutter pub get
       - working-directory: flutter
+        run: flutter test --dart-define=CAPTURE=true tool/capture_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study-screens
+          path: flutter/captures/*.png
+          if-no-files-found: error
+      - working-directory: flutter
         run: flutter analyze
       - working-directory: flutter
         if: success() || failure()

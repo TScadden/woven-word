@@ -1530,7 +1530,6 @@ class ReaderScreenState extends State<ReaderScreen>
         final scrollChildren = <Widget>[
           Text('Connections', style: _palette.refLabelStyle),
           const SizedBox(height: 8),
-          if (conns.isNotEmpty) exploreButton(),
           if (conns.isEmpty)
             Text(
               'No cross references are recorded for this verse.',
@@ -1623,6 +1622,7 @@ class ReaderScreenState extends State<ReaderScreen>
                 confessionRow(confessionSections[i]),
               ],
           ],
+          if (conns.isNotEmpty) exploreButton(),
           // The chapter section closes the scroll region
           // (spec §8, as amended at build).
           ...chapterSection,

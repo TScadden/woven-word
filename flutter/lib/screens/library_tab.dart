@@ -568,6 +568,17 @@ class LibraryRootState extends State<LibraryRoot> {
     }
 
     if (searchText) {
+      if (groups.isEmpty) {
+        groups.add(const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Books and chapters', style: WwType.controlLabel),
+            SizedBox(height: 4),
+            Text('No match — try a book name and chapter, like John 3.',
+                style: WwType.captionOnDark),
+          ],
+        ));
+      }
       final texts = widget.scriptures?.call();
       final translation = widget.translation?.call() ?? WwTranslation.kjv;
       groups.add(texts == null

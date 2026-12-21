@@ -646,9 +646,9 @@ class HomeTabState extends State<HomeTab>
             ),
             const SizedBox(height: 16),
           ],
-          _resumeCard(),
-          const SizedBox(height: 16),
           _ambientStage(data),
+          const SizedBox(height: 16),
+          _resumeCard(),
           if (widget.verseOfDay != null) ...[
             const SizedBox(height: 16),
             _verseOfDayCard(),

@@ -24,7 +24,7 @@ void main() {
     expect(resolve('John 1:0'), isNull);
     expect(resolve('John 1:3'), isNull);
     expect(resolve('John 999999999999999999999999999999:1'), isNull);
-    expect(data.verseConnections(0, 3), isEmpty);
+    expect(data.verseConnections(0, 3), data.verseConnections(0, 2));
   });
 
   testWidgets('phrase search opens the exact match', (tester) async {

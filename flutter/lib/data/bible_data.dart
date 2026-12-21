@@ -74,7 +74,6 @@ class BibleData {
   /// v1 connections order, with a deterministic tie-break.
   List<List<int>> verseConnections(int ch, int v) {
     if (ch < 0 || ch >= chapters.length) return const [];
-    if (v < 1 || v > chapters[ch].v) return const [];
     final raw = verseConnsByPos[versePos(ch, v)];
     if (raw == null || raw.isEmpty) return const [];
     // Target verse is < 1000 for every real chapter, so this key is

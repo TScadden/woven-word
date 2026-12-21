@@ -1,0 +1,43 @@
+name: Build signed Play testing bundle
+on:
+  push:
+    branches: [codex/connected-scripture-study]
+    paths: ['.github/workflows/play-bundle.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - name: Build unsigned bundle
+        working-directory: flutter
+        run: |
+          sed -i 's/signingConfigs.getByName("debug")/null/' android/app/build.gradle.kts
+          flutter pub get
+          flutter build appbundle --release --build-number=2026122101
+      - name: Sign only the testing bundle
+        env:
+          KS_B64: ${{ secrets.WOVEN_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.WOVEN_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.WOVEN_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.WOVEN_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$KS_B64"
+          key="$RUNNER_TEMP/play-upload.jks"
+          trap 'rm -f "$key"' EXIT
+          echo "$KS_B64" | base64 -d > "$key"
+          jarsigner -keystore "$key" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar Come-Follow-Me-Study.aab flutter/build/app/outputs/bundle/release/app-release.aab "$ALIAS"
+          jarsigner -verify Come-Follow-Me-Study.aab | grep 'jar verified'
+          sha256sum Come-Follow-Me-Study.aab
+      - uses: actions/upload-artifact@v4
+        with: { name: play-testing-bundle, path: Come-Follow-Me-Study.aab, if-no-files-found: error }

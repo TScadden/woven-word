@@ -16,6 +16,7 @@ import '../data/sefaria_data.dart';
 import '../data/tradition.dart';
 import '../data/user_data.dart';
 import '../theme/ww_theme.dart';
+import 'connection_explorer.dart';
 import '../widgets/arc_stage.dart';
 import '../widgets/verse_long_press.dart';
 
@@ -107,11 +108,13 @@ class ReaderScreen extends StatefulWidget {
     required this.screen,
     required this.host,
     this.textsLoader,
+    this.onTranslationChanged,
   });
 
   final BibleData data;
   final ReadingScreen screen;
   final ReaderHost host;
+  final ValueChanged<WwTranslation>? onTranslationChanged;
 
   /// Loads both scripture texts; defaults to [ScriptureText.load].
   /// Tests inject a fake through this seam (§12).
@@ -403,6 +406,7 @@ class ReaderScreenState extends State<ReaderScreen>
     // verse anchor re-anchors in-page (§4.2, no flash); otherwise
     // the page returns to its top. No offset transfers anywhere.
     setState(() => _translation = t);
+    widget.onTranslationChanged?.call(t);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(ReaderScreen.translationKey, t.label);
@@ -1163,6 +1167,27 @@ class ReaderScreenState extends State<ReaderScreen>
         ),
       ),
       builder: (sheetContext) {
+        Widget exploreButton() => TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: _palette.accent),
+          icon: const Icon(Icons.account_tree_outlined),
+          label: Text('Explore ${conns.length} linked verses'),
+          onPressed: () async {
+            final chosen = await Navigator.of(sheetContext).push<Passage>(
+              MaterialPageRoute<Passage>(
+                builder: (_) => ConnectionExplorer(
+                  data: data,
+                  texts: texts,
+                  translation: translation,
+                  start: (ch, v),
+                ),
+              ),
+            );
+            if (chosen == null || !sheetContext.mounted || !mounted) return;
+            Navigator.of(sheetContext).pop();
+            widget.host.openChapter(chosen.$1, verse: chosen.$2);
+          },
+        );
+
         // One shipped connection row, used by both sheet forms.
         Widget connectionRow(int tc, int tv) {
           return Row(
@@ -1477,6 +1502,7 @@ class ReaderScreenState extends State<ReaderScreen>
                       children: [
                         Text('Connections', style: _palette.refLabelStyle),
                         const SizedBox(height: 8),
+                        if (conns.isNotEmpty) exploreButton(),
                         if (conns.isEmpty)
                           Text(
                             'No cross references are recorded for this verse.',
@@ -1504,6 +1530,7 @@ class ReaderScreenState extends State<ReaderScreen>
         final scrollChildren = <Widget>[
           Text('Connections', style: _palette.refLabelStyle),
           const SizedBox(height: 8),
+          if (conns.isNotEmpty) exploreButton(),
           if (conns.isEmpty)
             Text(
               'No cross references are recorded for this verse.',
@@ -2012,18 +2039,26 @@ class ReaderScreenState extends State<ReaderScreen>
     return SingleChildScrollView(
       key: ValueKey('chapterPage-$global'),
       controller: _controllerFor(global),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _labelBlock(data, global),
-          for (var vi = 0; vi < verses.length; vi++)
-            _verseBlock(data, global, vi + 1, verses[vi]),
-          if (isLast) _endBlock(data, global),
-          const SizedBox(height: 24),
-        ],
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _labelBlock(data, global),
+              Divider(height: 1, color: _palette.hairline),
+              for (var vi = 0; vi < verses.length; vi++)
+                _verseBlock(data, global, vi + 1, verses[vi]),
+              if (isLast) _endBlock(data, global),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
       ),
     );
   }
+
+
 
   /// The chapter label block (§4.1): page furniture only — a plain
   /// label, data counts, and the §4.6 prev/next page-turn pair.

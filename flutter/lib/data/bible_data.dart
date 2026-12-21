@@ -74,6 +74,7 @@ class BibleData {
   /// v1 connections order, with a deterministic tie-break.
   List<List<int>> verseConnections(int ch, int v) {
     if (ch < 0 || ch >= chapters.length) return const [];
+    if (v < 1 || v > chapters[ch].v) return const [];
     final raw = verseConnsByPos[versePos(ch, v)];
     if (raw == null || raw.isEmpty) return const [];
     // Target verse is < 1000 for every real chapter, so this key is
@@ -164,7 +165,7 @@ class BibleData {
     if (q.isEmpty) return null;
     final m = RegExp(r'^(.*?)\s+(\d+)$').firstMatch(q);
     final bookPart = m?.group(1) ?? q;
-    final chapNum = m != null ? int.parse(m.group(2)!) : 1;
+    final chapNum = m != null ? (int.tryParse(m.group(2)!) ?? 1) : 1;
     final bi = books.indexWhere(
       (b) =>
           b.name.toLowerCase().startsWith(bookPart) ||

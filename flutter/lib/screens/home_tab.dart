@@ -47,6 +47,7 @@ class HomeTab extends StatefulWidget {
     required this.highlightsCount,
     required this.onOpenChapter,
     required this.onResume,
+    this.onSearch,
     required this.onOpenProfiles,
     required this.onOpenMyNotes,
     required this.onOpenVerseOfDay,
@@ -90,6 +91,7 @@ class HomeTab extends StatefulWidget {
 
   final void Function(int ch) onOpenChapter;
   final VoidCallback onResume;
+  final VoidCallback? onSearch;
   final VoidCallback onOpenProfiles;
   final VoidCallback onOpenMyNotes;
   final void Function(int chapter, int verse) onOpenVerseOfDay;
@@ -361,7 +363,7 @@ class HomeTabState extends State<HomeTab>
               return Column(
                 children: [
                   _topBar(),
-                  if (data != null) _ambientStage(data),
+
                   Expanded(
                     child: data != null
                         ? _scrollArea(data)
@@ -628,7 +630,25 @@ class HomeTabState extends State<HomeTab>
         controller: _scrollCtl,
         padding: const EdgeInsets.only(top: 16),
         children: [
+          if (widget.onSearch != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: WwSpace.screenMargin),
+              child: Material(
+                color: WwColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(28),
+                child: ListTile(
+                  shape: const StadiumBorder(),
+                  leading: const Icon(Icons.search, color: WwColors.goldBright),
+                  title: const Text('Find a verse or phrase', style: WwType.bodyOnDark),
+                  onTap: widget.onSearch,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           _resumeCard(),
+          const SizedBox(height: 16),
+          _ambientStage(data),
           if (widget.verseOfDay != null) ...[
             const SizedBox(height: 16),
             _verseOfDayCard(),

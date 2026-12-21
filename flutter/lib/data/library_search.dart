@@ -126,7 +126,7 @@ LibrarySearchResults searchLibrary({
   final m = RegExp(r'^(.*?)\s+(\d+)$').firstMatch(q);
   if (m != null) {
     final bookPart = m.group(1)!;
-    final chapNum = int.parse(m.group(2)!);
+    final chapNum = int.tryParse(m.group(2)!) ?? 0;
     final bookPartSquashed = _squash(bookPart);
     bool refMatches(String name, String abbr) =>
         name.toLowerCase().startsWith(bookPart) ||
@@ -168,4 +168,35 @@ LibrarySearchResults searchLibrary({
     deuteroChapters: deuteroChapters,
     talks: talks,
   );
+}
+
+
+/// Resolve one unambiguous reference. Chapter indices are global and
+/// zero-based, verses one-based. Never clamp an invalid reference.
+(int, int)? verseAddress(BibleData data, WwTradition tradition, String query) {
+  final match = RegExp(r'^(.+?)\s*(\d+)\s*:\s*(\d+)$')
+      .firstMatch(query.trim().toLowerCase());
+  if (match == null) return null;
+  final name = _squash(match[1]!.replaceAll('.', ''));
+  final chapter = int.tryParse(match[2]!) ?? 0;
+  final verse = int.tryParse(match[3]!) ?? 0;
+  if (name.isEmpty || chapter < 1 || verse < 1) return null;
+  final view = CanonView.forTradition(tradition, data);
+  final matches = <int>[];
+  for (final i in view.bookOrder) {
+    final book = data.books[i];
+    final title = _squash(view.nameFor(i)!.toLowerCase());
+    if (title == name || _squash(book.abbr.toLowerCase()) == name) {
+      matches
+        ..clear()
+        ..add(i);
+      break;
+    }
+    if (title.startsWith(name)) matches.add(i);
+  }
+  if (matches.length != 1) return null;
+  final book = data.books[matches.single];
+  if (chapter > book.chapters) return null;
+  final ch = book.start + chapter - 1;
+  return verse <= data.chapters[ch].v ? (ch, verse) : null;
 }

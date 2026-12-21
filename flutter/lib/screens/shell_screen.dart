@@ -735,7 +735,13 @@ class ShellController extends ChangeNotifier
               data: d,
               screen: activeScreen,
               host: this,
-              textsLoader: textsLoader,
+              onTranslationChanged: (value) {
+                if (_disposed) return;
+                translation = value;
+                notifyListeners();
+              },
+              textsLoader: () async =>
+                  _texts ?? await (textsLoader ?? ScriptureText.load)(),
             ),
           ),
         )
@@ -1594,6 +1600,7 @@ class _WwShellState extends State<WwShell> {
       highlightsCount: highlightsCount,
       onOpenChapter: (ch) => _ctl.openChapter(ch),
       onResume: _ctl._resume,
+      onSearch: _ctl.jumpToReference,
       onOpenProfiles: _ctl._openProfiles,
       onOpenMyNotes: _ctl._openMyNotes,
       onOpenVerseOfDay: (ch, v) => _ctl.openChapter(ch, verse: v),
@@ -1642,6 +1649,9 @@ class _WwShellState extends State<WwShell> {
       key: _ctl.libraryRootKey,
       dataFuture: _ctl.dataFuture,
       onTestament: _ctl._pushBookGrid,
+      onVerse: (ch, v) => _ctl.openChapter(ch, verse: v),
+      scriptures: () => _ctl._texts,
+      translation: () => _ctl.translation,
       onOpenChapter: (ch) => _ctl.openChapter(ch),
       conferenceState: _ctl,
       onOpenConference: _ctl.openConferenceBrowse,
@@ -1760,10 +1770,13 @@ class _WwShellState extends State<WwShell> {
                     Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        Icon(
-                          selected ? icon : iconOutlined,
-                          size: 22,
-                          color: color,
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: selected ? WwColors.surfaceHigh : Colors.transparent,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Icon(selected ? icon : iconOutlined, size: 22, color: color),
                         ),
                         if (badgeCount >= 2)
                           Positioned(

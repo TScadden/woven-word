@@ -1,0 +1,21 @@
+name: Flutter pull request checks
+on:
+  pull_request:
+    paths: ['flutter/**', '.github/workflows/study-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - working-directory: flutter
+        run: flutter pub get
+      - working-directory: flutter
+        run: flutter analyze
+      - working-directory: flutter
+        if: success() || failure()
+        run: flutter test

@@ -493,8 +493,10 @@ class _StudyPathState extends State<StudyPath> {
 
   String _summary(int day, List<ReadingPart> parts) {
     if (day == 6) return 'Prepare for church';
-    if (parts.isEmpty) return ['Lesson overview', 'Reflect', 'Explain a verse',
+    if (parts.isEmpty) {
+      return const ['Lesson overview', 'Reflect', 'Explain a verse',
         'Find a connection', 'Study the lesson', 'Apply it'][day];
+    }
     return parts.length == 1 ? parts.first.label : '${parts.length} readings';
   }
 

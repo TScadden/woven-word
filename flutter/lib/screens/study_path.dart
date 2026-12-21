@@ -203,7 +203,11 @@ class _StudyPathState extends State<StudyPath> {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: _border, width: 2),
               boxShadow: const [BoxShadow(color: _border, offset: Offset(0, 3))]),
-          child: ListTile(
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             leading: Icon(Icons.link_rounded, size: 30, color: i.isOdd ? _blue : _green),
             title: Text(data.refName(target.$1, target.$2),
@@ -211,6 +215,7 @@ class _StudyPathState extends State<StudyPath> {
             subtitle: Text(_text(target), maxLines: 2, overflow: TextOverflow.ellipsis),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => setState(() => _trail.add(target)),
+            ),
           ),
         );
       },

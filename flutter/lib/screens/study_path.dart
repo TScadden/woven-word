@@ -246,7 +246,7 @@ class _StudyPathState extends State<StudyPath> {
   Widget _path() {
     const center = ValueKey('anchor-weeks');
     return CustomScrollView(
-      key: PageStorageKey('study-$_jump'),
+      key: PageStorageKey('study-${widget.profileId}-$_week-$_jump'),
       center: center,
       slivers: [
         if (_week > 0)

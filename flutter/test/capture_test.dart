@@ -175,6 +175,7 @@ void main() {
     await tester.pumpAndSettle();
     await showDay(27);
     expect(find.text('What does Isaiah 61:1 teach us about Jesus?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('slot-52-0')).hitTestable(), findsOneWidget);
     await save('Sunday-Handoff');
     await tester.tap(find.byKey(const ValueKey('slot-52-0')));
     await tester.pumpAndSettle();

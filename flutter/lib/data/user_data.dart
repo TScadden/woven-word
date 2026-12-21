@@ -241,7 +241,15 @@ List<HighlightSpan> _normalizeSpans(List<HighlightSpan> spans) {
 /// (translation key -> verse key -> note text). Highlights and
 /// notes are fully independent: clearing one never touches the
 /// other.
+typedef QuoteKey = (String, String, int, int, String);
+
+QuoteKey quoteKey(String translation, HighlightSpan span) =>
+    (translation, span.verseKey, span.start, span.end, span.anchor);
+
 class ProfileData {
+  // Keep the original quotation even if a later recolor merges two spans.
+  final quotes = <QuoteKey, String>{};
+
   ProfileData({
     Map<String, List<HighlightSpan>>? spans,
     Map<String, Map<String, String>>? notes,
@@ -266,7 +274,7 @@ class ProfileData {
   int get spanCount => spans.values.fold(0, (sum, list) => sum + list.length);
 
   /// Note count across every translation set.
-  int get noteCount => notes.values.fold(0, (sum, byKey) => sum + byKey.length);
+  int get noteCount => quotes.length + notes.values.fold<int>(0, (sum, byKey) => sum + byKey.length);
 
   Map<String, dynamic> toJson() => {
     'spans': {
@@ -277,6 +285,11 @@ class ProfileData {
       for (final entry in notes.entries)
         entry.key: Map<String, String>.from(entry.value),
     },
+    if (quotes.isNotEmpty)
+      'quotes': [
+        for (final entry in quotes.entries)
+          [entry.key.$1, entry.key.$2, entry.key.$3, entry.key.$4, entry.key.$5, entry.value],
+      ],
     'readerArchExpanded': readerArchExpanded,
   };
 
@@ -293,6 +306,16 @@ class ProfileData {
   }) {
     final profile = ProfileData();
     if (json is! Map) return profile;
+    if (json['quotes'] case final List rows) {
+      for (final row in rows) {
+        if (row case [String t, String k, int a, int b, String text, String note]) {
+          if (parseVerseKey(k) != null && a >= 0 && (b == -1 || b > a) &&
+              text.isNotEmpty && note.trim().isNotEmpty) {
+            profile.quotes[(t, k, a, b, text)] = note;
+          }
+        }
+      }
+    }
     // The reader arch setting (reader arch package): only a
     // bool is honored; an absent member (every pre-package
     // document) or a malformed one leaves the expanded
@@ -567,7 +590,7 @@ class UserData {
   /// (backup counts, board run 6).
   int get totalNotes => profiles.values.fold(
     0,
-    (sum, p) => sum + p.notes.values.fold(0, (s, m) => s + m.length),
+    (sum, p) => sum + p.noteCount,
   );
 
   /// This document as a pretty-printed JSON string — the backup
@@ -1032,7 +1055,9 @@ class UserDataStore {
 
   /// Writes the model's JSON string to SharedPreferences.
   Future<void> save() async {
-    await _prefs.setString(storageKey, jsonEncode(data.toJson()));
+    if (!await _prefs.setString(storageKey, jsonEncode(data.toJson()))) {
+      throw StateError('Could not write study data');
+    }
   }
 
   /// Replaces the live model with [replacement] wholesale and

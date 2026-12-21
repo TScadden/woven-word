@@ -1184,6 +1184,8 @@ class ShellController extends ChangeNotifier
     await nav.push(
       WwPageRoute(
         builder: (_) => ProfilesScreen(
+          bible: data,
+          extraName: (book) => deuterocanonData?.byBookIndex(book)?.name,
           tradition: tradition,
           onTraditionChanged: setTradition,
           readerTheme: readerTheme,

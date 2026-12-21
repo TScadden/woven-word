@@ -17,6 +17,7 @@ import '../data/tradition.dart';
 import '../data/user_data.dart';
 import '../theme/ww_theme.dart';
 import 'connection_explorer.dart';
+import 'notebook.dart';
 import '../widgets/arc_stage.dart';
 import '../widgets/verse_long_press.dart';
 
@@ -2209,7 +2210,9 @@ class ReaderScreenState extends State<ReaderScreen>
       _verseKeyFor(ch, v),
     );
     final fullTint = fullColor == null ? null : _tintFor(fullColor);
-    final hasNote = _noteFor(ch, v) != null;
+    final hasNote = _noteFor(ch, v) != null ||
+        (_userData.profiles[_profileId]?.quotes.keys.any((q) =>
+            q.$1 == _tKey && q.$2 == _verseKeyFor(ch, v)) ?? false);
     final background = selected
         ? _palette.selectedBackground(fullTint)
         : (fullTint ?? Colors.transparent);
@@ -2388,10 +2391,8 @@ class ReaderScreenState extends State<ReaderScreen>
     }
     final anchors = state.contextMenuAnchors;
     final media = MediaQuery.sizeOf(menuContext);
-    // Layout budget at 360dp (lesson 37): five 48dp swatches,
-    // two 48dp icon actions, 8dp card padding each side = 352dp.
-    const barWidth = 352.0;
-    const barHeight = 64.0;
+    final barWidth = math.min(260.0, media.width - 16);
+    const barHeight = 118.0;
     var left = anchors.primaryAnchor.dx - barWidth / 2;
     if (left < 8) left = 8;
     if (left > media.width - barWidth - 8) {
@@ -2401,10 +2402,12 @@ class ReaderScreenState extends State<ReaderScreen>
     if (top < 8) {
       top = (anchors.secondaryAnchor?.dy ?? anchors.primaryAnchor.dy) + 12;
     }
+    top = top.clamp(0.0, math.max(0.0, media.height - barHeight));
     return Stack(
       children: [
         Positioned(
           left: left,
+          width: barWidth,
           top: top,
           child: Material(
             color: _palette.cardBg,
@@ -2415,8 +2418,8 @@ class ReaderScreenState extends State<ReaderScreen>
                 border: Border.all(color: _palette.line),
                 borderRadius: BorderRadius.circular(WwRadius.sheet),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              child: Wrap(
+                alignment: WrapAlignment.center,
                 children: [
                   for (final color in HlColor.values)
                     _swatch(
@@ -2431,6 +2434,25 @@ class ReaderScreenState extends State<ReaderScreen>
                         color,
                       ),
                     ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                      _menuAction(
+                        icon: Icons.edit_note_rounded,
+                        label: 'Note on selected text',
+                        enabled: true,
+                        onTap: () {
+                          state.hideToolbar();
+                          final exact = spans.where((span) => span.start == start &&
+                              (span.end == end || (span.end == -1 && end == len))).firstOrNull;
+                          final span = exact ?? HighlightSpan(
+                            verseKey: key, start: start, end: end,
+                            anchor: verseText.substring(start, end),
+                            color: covering ?? HlColor.gold,
+                          );
+                          _annotate(ch, v, span, verseText, covering == null);
+                        },
+                      ),
                   _menuAction(
                     icon: Icons.format_color_reset,
                     label: 'Clear highlight on selected text',
@@ -2446,6 +2468,8 @@ class ReaderScreenState extends State<ReaderScreen>
                       state.copySelection(SelectionChangedCause.toolbar);
                       state.hideToolbar();
                     },
+                  ),
+                    ]),
                   ),
                 ],
               ),
@@ -2495,6 +2519,53 @@ class ReaderScreenState extends State<ReaderScreen>
   /// the current translation's set. The menu hides first; the
   /// generation bump then recreates the verse's selectable text,
   /// collapsing the platform selection so the tint shows clean.
+  Future<void> _annotate(int ch, int v, HighlightSpan span, String verse, bool highlight) async {
+    final profileId = _profileId;
+    final translation = _tKey;
+    final key = quoteKey(translation, span);
+    final previous = _userData.profiles[profileId]?.quotes[key] ?? '';
+    setState(() {
+      _selGen++;
+      _selVerse = null;
+    });
+    final result = await editStudyNote(context,
+        '${widget.data.refName(ch, v)} · ${translation.toUpperCase()}', span.anchor, previous);
+    if (!mounted || result == null || result == previous || profileId != _profileId) return;
+    final store = _userStore;
+    if (store == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Local storage unavailable.')));
+      return;
+    }
+    final profile = _userData.profiles.putIfAbsent(profileId, () => ProfileData());
+    final before = profile.spans[translation];
+    setState(() {
+      if (result.isEmpty) {
+        profile.quotes.remove(key);
+      } else {
+        if (highlight) _userData.applySpan(profileId, translation, span, verseText: verse);
+        profile.quotes[key] = result;
+      }
+    });
+    try {
+      await store.save();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        if (previous.isEmpty) {
+          profile.quotes.remove(key);
+        } else {
+          profile.quotes[key] = previous;
+        }
+        if (before == null) {
+          profile.spans.remove(translation);
+        } else {
+          profile.spans[translation] = before;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save note.')));
+    }
+  }
+
   void _applySelectionColor(
     EditableTextState state,
     String key,

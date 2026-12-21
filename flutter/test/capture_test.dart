@@ -10,6 +10,9 @@ import 'package:woven_word/data/bible_data.dart';
 import 'package:woven_word/data/come_follow_me.dart';
 import 'package:woven_word/data/scripture_text.dart';
 import 'package:woven_word/screens/study_path.dart';
+import 'package:woven_word/data/user_data.dart';
+import 'package:woven_word/screens/notebook.dart';
+import 'package:woven_word/theme/ww_theme.dart';
 
 void main() {
   testWidgets('Capture study path and actual links', (tester) async {
@@ -181,5 +184,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('At church · Christmas'), findsOneWidget);
     await save('Sunday-Study');
+    final prefs = await SharedPreferences.getInstance();
+    final store = await UserDataStore.load(prefs);
+    final user = store.data;
+    final id = user.activeProfileId;
+    user.renameProfile(id, 'Tyson');
+    void mark(int book, int chapter, int verse, String text, HlColor color, String note) {
+      final span = HighlightSpan(verseKey: verseKey(book, chapter, verse), start: 0,
+          end: text.length, anchor: text, color: color);
+      user.applySpan(id, 'kjv', span);
+      if (note.isNotEmpty) user.profiles[id]!.quotes[quoteKey('kjv', span)] = note;
+    }
+    mark(41, 1, 37, 'For with God nothing shall be impossible.', HlColor.gold,
+        'What helped Mary trust God before she knew how it would happen?');
+    mark(18, 23, 1, 'The LORD is my shepherd', HlColor.green, '');
+    user.setNote(id, 'kjv', verseKey(42, 3, 16), 'Compare this with 1 John 4:9 on Sunday.');
+    await store.save();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      key: UniqueKey(), debugShowCheckedModeBanner: false, theme: wwTheme(),
+      home: StudyNotebook(bible: data, store: store, prefs: prefs),
+    )));
+    await tester.pumpAndSettle();
+    await save('Study-Notebook');
+    await tester.tap(find.text('+ Add note'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Compare the shepherd imagery in John 10.');
+    await save('Highlight-Note');
+    await tester.tap(find.text('Save note'));
+    await tester.pumpAndSettle();
+    expect((await UserDataStore.load(prefs)).data.profiles[id]!.quotes, hasLength(2));
+    await tester.enterText(find.byType(TextField), 'shepherd');
+    await tester.pumpAndSettle();
+    expect(find.text('The LORD is my shepherd'), findsOneWidget);
+    expect(find.text('For with God nothing shall be impossible.'), findsNothing);
   }, skip: !const bool.fromEnvironment('CAPTURE'));
 }

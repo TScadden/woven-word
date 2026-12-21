@@ -1,13 +1,13 @@
 name: Build signed Play testing bundle
 on:
-  push:
-    branches: [codex/connected-scripture-study]
+  pull_request:
     paths: ['.github/workflows/play-bundle.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   bundle:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'codex/connected-scripture-study' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

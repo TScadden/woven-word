@@ -17,7 +17,7 @@ ThemeData studyTheme() => ThemeData(
   scaffoldBackgroundColor: Colors.white,
   appBarTheme: const AppBarTheme(backgroundColor: Colors.white,
       foregroundColor: Color(0xff203c34), surfaceTintColor: Colors.transparent,
-      titleTextStyle: TextStyle(color: Color(0xff203c34), fontSize: 21, fontWeight: FontWeight.w900)),
+      titleTextStyle: TextStyle(fontFamily: 'Roboto', color: Color(0xff203c34), fontSize: 21, fontWeight: FontWeight.w900)),
   inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: const Color(0xfff0f6f2),
       border: OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.circular(16))),
 );

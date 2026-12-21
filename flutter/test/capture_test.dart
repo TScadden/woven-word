@@ -244,6 +244,11 @@ void main() {
           chapter: data.books[41].start, first: 35, last: 39, links: (_, _) {}),
     )));
     await save('Daily-Reader');
+    await tester.tap(find.byTooltip('Verse 37 notes'));
+    await tester.pumpAndSettle();
+    expect(find.text('What helped Mary trust God before she knew how it would happen?'), findsOneWidget);
+    await tester.tapAt(const Offset(24, 25));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('36'));
     await tester.pumpAndSettle();
     await save('Mark-Passage');

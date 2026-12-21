@@ -220,6 +220,44 @@ class _DailyReaderState extends State<DailyReader> {
     await _save();
   }
 
+  Future<void> _notes(int v, String line) async {
+    final key = keyFor(v);
+    final entries = data.profiles[id]?.quotes.entries
+        .where((e) => e.key.$1 == 'kjv' && e.key.$2 == key).toList() ?? [];
+    final verseNote = data.note(id, 'kjv', key);
+    final index = await showModalBottomSheet<int>(
+      context: context, isScrollControlled: true, useSafeArea: true, showDragHandle: true,
+      builder: (sheet) => SafeArea(child: SingleChildScrollView(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(widget.data.refName(ch, v), style: const TextStyle(
+                  color: _green, fontSize: 20, fontWeight: FontWeight.w900))),
+          if (verseNote != null)
+            ListTile(title: const Text('Verse note'), subtitle: Text(verseNote),
+                trailing: const Icon(Icons.edit_note_rounded),
+                onTap: () => Navigator.pop(sheet, -1)),
+          for (final (i, e) in entries.indexed)
+            ListTile(title: Text(e.key.$5), subtitle: Text(e.value),
+                trailing: const Icon(Icons.edit_note_rounded),
+                onTap: () => Navigator.pop(sheet, i)),
+        ],
+      ))),
+    );
+    if (!mounted || index == null) return;
+    final item = index < 0 ? null : entries[index];
+    final text = await editStudyNote(context, widget.data.refName(ch, v),
+        item?.key.$5 ?? line, item?.value ?? verseNote ?? '');
+    if (!mounted || text == null) return;
+    if (item == null) {
+      data.setNote(id, 'kjv', key, text);
+    } else if (text.isEmpty) {
+      data.profiles[id]!.quotes.remove(item.key);
+    } else {
+      data.profiles[id]!.quotes[item.key] = text;
+    }
+    await _save();
+  }
+
   Widget _verse(int v, String line) {
     final key = keyFor(v);
     final children = <TextSpan>[];
@@ -269,7 +307,7 @@ class _DailyReaderState extends State<DailyReader> {
               onPressed: () => widget.links(ch, v)),
           if (hasNote)
             IconButton(tooltip: 'Verse $v notes', icon: const Icon(Icons.sticky_note_2_outlined, color: _green),
-                onPressed: () => _mark(v, line, 0, line.length)),
+                onPressed: () => _notes(v, line)),
         ]),
       ]),
     );

@@ -88,5 +88,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Connections'), findsOneWidget);
     await save('Weekly-Connections');
-  });
+    Future<void> reopen(String profile, int day) async {
+      await tester.pumpWidget(MaterialApp(
+        home: StudyPath(key: UniqueKey(), data: data, texts: input.$2,
+            profileId: profile, today: DateTime(2026, 12, day)),
+      ));
+      await tester.pumpAndSettle();
+    }
+    await reopen('other', 21);
+    expect(find.text('0-day streak'), findsOneWidget);
+    await reopen('capture', 22);
+    expect(find.text('1-day streak'), findsOneWidget);
+    expect(find.text('Check a reading'), findsOneWidget);
+    await checkSlot(1);
+    expect(find.text('2-day streak'), findsOneWidget);
+    await reopen('capture', 24);
+    expect(find.text('0-day streak'), findsOneWidget);
+  }, skip: !const bool.fromEnvironment('CAPTURE'));
 }

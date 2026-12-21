@@ -285,6 +285,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool('study.dark'), false);
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool('study.dark'), true);
     await tester.tap(find.text('2027'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Seminary mode'));

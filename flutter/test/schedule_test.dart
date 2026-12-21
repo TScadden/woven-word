@@ -11,6 +11,14 @@ void main() {
     expect(p.first, (DateTime.utc(2027,1,4),4));
     expect(p[1], (DateTime.utc(2027,1,6),5));
   });
+  test('a freeze cannot double count or be earned by missing a day', () {
+    final days = {for (var i=0; i<60; i++) i};
+    expect(Streak(days,60).available,2);
+    expect(Streak(days,62).length,60);
+    expect(Streak(days,62).frozen,[60,61]);
+    expect(Streak(days,63).length,0);
+    expect(Streak({0,1,2},2).earned,0);
+  });
   test('freezes protect completed days without inflating growth', () {
     final days = {for (var i=0;i<30;i++) i};
     expect(Streak(days,30).available,1);

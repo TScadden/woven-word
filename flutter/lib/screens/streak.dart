@@ -44,7 +44,7 @@ class FreezeStore extends ChangeNotifier {
   final String profile;
   ProductDetails? product;
   bool busy = false;
-  String status = 'Available through Google Play when enabled';
+  String status = 'Purchases unavailable in this build';
   StreamSubscription<List<PurchaseDetails>>? _sub;
   bool closed = false;
   List<int> get credits => [
@@ -98,7 +98,9 @@ class FreezeStore extends ChangeNotifier {
     _update('Opening Google Play…');
     try {
       if (await prefs.setString('freeze.pending', profile) &&
-          await InAppPurchase.instance.buyConsumable(purchaseParam: PurchaseParam(productDetails: product!), autoConsume: false)) return;
+          await InAppPurchase.instance.buyConsumable(purchaseParam: PurchaseParam(productDetails: product!), autoConsume: false)) {
+        return;
+      }
     } catch (_) {}
     busy = false;
     _update('Could not open Google Play');

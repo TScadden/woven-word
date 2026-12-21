@@ -31,8 +31,10 @@ class _StudySettingsState extends State<StudySettings> {
     try {
       if (await write) return;
     } catch (_) {}
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Could not save this setting.')));
+    }
   }
 
   @override
@@ -57,7 +59,7 @@ class _StudySettingsState extends State<StudySettings> {
             selected: {s.pin ?? 0},
             onSelectionChanged: (v) => save(v.first == 0 ? p.remove('study.year') : p.setInt('study.year', v.first))),
           Padding(padding: const EdgeInsets.all(8), child: Text(s.pin == null
-            ? 'Follows your local date. New Testament study begins ${s.seminary ? "January 1" : "Sunday, December 27"}.'
+            ? 'Uses your local time. The 2027 plan starts ${s.seminary ? "January 1, 2027" : "Sunday, December 27, 2026"}.'
             : 'Stays in $year until you select Auto.')),
           heading('Appearance'),
           SegmentedButton<bool>(

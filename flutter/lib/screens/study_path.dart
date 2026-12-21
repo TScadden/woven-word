@@ -62,7 +62,8 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
       final i = plan.indexWhere((v) => studyDay(v.$1) >= _seen);
       _class = i < 0 && plan.isNotEmpty ? plan.length - 1 : i < 0 ? 0 : i;
     }
-    _go(_today >= _first && _today < _end ? _today : _first);
+    _go(_today >= _first && _today < _end ? _today :
+        _schedule?.pin == null && _now.year >= 2027 ? _end - 1 : _first);
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -340,7 +341,7 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
             automaticallyImplyLeading: false,
             leading: reading || widget.read == null
                 ? IconButton(onPressed: _back, icon: const Icon(Icons.arrow_back_rounded))
-                : const Icon(Icons.auto_stories_rounded, color: Color(0xff137648)),
+                : Icon(Icons.auto_stories_rounded, color: Theme.of(context).colorScheme.primary),
             titleSpacing: 0,
             title: Text(reading ? 'Connections' : seminary ? 'Seminary' : 'Come, Follow Me',
                 style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: _ink)),

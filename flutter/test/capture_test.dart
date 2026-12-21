@@ -69,6 +69,9 @@ void main() {
     Future<void> checkSlot(int i) async {
       await tester.tap(find.byKey(ValueKey('slot-51-$i')));
       await tester.pumpAndSettle();
+      final mark = find.text('MARK COMPLETE');
+      await tester.tap(mark.evaluate().isEmpty ? find.text('UNDO COMPLETION') : mark);
+      await tester.pumpAndSettle();
     }
     await checkSlot(0);
     expect(find.text('1-day streak'), findsOneWidget);
@@ -79,11 +82,19 @@ void main() {
     await checkSlot(1);
     expect(find.text('0-day streak'), findsOneWidget);
     await checkSlot(0);
-    await save('Christmas-2026');
+    await save('Reading-Path');
+    await tester.tap(find.byKey(const ValueKey('slot-51-1')));
+    await tester.pumpAndSettle();
+    await save('Reading-Stop');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 6'), findsOneWidget);
     await tester.tap(find.byTooltip('Next week'));
     await tester.pumpAndSettle();
     expect(find.text('Matthew 1; Luke 1'), findsWidgets);
-    await save('New-Testament-2027');
+    await save('New-Testament-Path');
+    await tester.ensureVisible(find.text('Luke 1:37 · KJV'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Luke 1:37 · KJV'));
     await tester.pumpAndSettle();
     expect(find.text('Connections'), findsOneWidget);

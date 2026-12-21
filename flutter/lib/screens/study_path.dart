@@ -319,6 +319,20 @@ class _StudyPathState extends State<StudyPath> {
                 style: const TextStyle(color: Color(0xff904109), fontWeight: FontWeight.w700)),
           ]),
         ),
+        const SizedBox(height: 16),
+        Row(children: [
+          Expanded(child: _heading(selected ? 'Selected passages' : 'Weekly reading')),
+          Text('${_completed(_week)} / ${_sizes[_week]}',
+              style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xff238349))),
+        ]),
+        const SizedBox(height: 6),
+        _route([
+          for (final p in readings)
+            (selected ? data.refName(p.$1, p.$2) : data.chapterName(p.$1),
+                p, () => Navigator.pop(context, p)),
+          for (final (label, url) in external)
+            (label, null, () => _open(url)),
+        ]),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.menu_book_rounded, color: Color(0xff238349)),
@@ -327,17 +341,6 @@ class _StudyPathState extends State<StudyPath> {
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: () => _open(manualUrl(_week)),
         ),
-        Row(children: [
-          Expanded(child: _heading(selected ? 'Selected passages' : 'Weekly reading')),
-          Text('${_completed(_week)} / ${_sizes[_week]}',
-              style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xff238349))),
-        ]),
-        const SizedBox(height: 6),
-        for (final (i, p) in readings.indexed)
-          _slot(i, selected ? data.refName(p.$1, p.$2) : data.chapterName(p.$1),
-              Icons.auto_stories_rounded, () => Navigator.pop(context, p)),
-        for (final (i, link) in external.indexed)
-          _slot(i + readings.length, link.$1, Icons.open_in_new_rounded, () => _open(link.$2)),
         if (focus != null) ...[
           const SizedBox(height: 18),
           _heading('Explore connections'),
@@ -397,30 +400,152 @@ class _StudyPathState extends State<StudyPath> {
   Widget _heading(String title) => Text(title, style: const TextStyle(
       color: _ink, fontSize: 19, fontWeight: FontWeight.w900));
 
-  Widget _slot(int i, String text, IconData icon, VoidCallback action) {
-    final checked = _slots.containsKey('$_week/$i');
-    return Material(
-      color: checked ? const Color(0xffe8f8e8) : Colors.white,
-      child: Row(children: [
-        Expanded(child: InkWell(
-          onTap: action,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(children: [
-              Icon(icon, size: 20, color: const Color(0xff0875a8)),
-              const SizedBox(width: 10),
-              Expanded(child: Text(text, style: const TextStyle(
-                  color: _ink, fontWeight: FontWeight.w700, fontSize: 16))),
+  Future<void> _stop(int i, String label, StudyVerse? verse, VoidCallback read) async {
+    final done = _slots.containsKey('$_week/$i');
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      builder: (sheet) => Theme(
+        data: ThemeData.light(),
+        child: SafeArea(child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: _heading(label)),
+              IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(sheet),
+                  icon: const Icon(Icons.close_rounded)),
             ]),
-          ),
+            if (verse != null) ...[
+              Text('${widget.data.refName(verse.$1, verse.$2)} · KJV',
+                  style: const TextStyle(color: Color(0xff0875a8), fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Text(_text(verse), style: const TextStyle(color: _ink, fontSize: 18, height: 1.4)),
+            ] else
+              const Text('Read this passage on ChurchofJesusChrist.org.'),
+            const SizedBox(height: 18),
+            _button(verse == null ? 'OPEN SCRIPTURE' : 'READ IN CHAPTER',
+                () => Navigator.pop(sheet, 'read'), const Color(0xff0875bf)),
+            if (verse != null)
+              TextButton(
+                onPressed: () => Navigator.pop(sheet, 'links'),
+                child: const Text('Explore connections', style: TextStyle(fontFamily: 'Roboto')),
+              ),
+            const SizedBox(height: 8),
+            _button(done ? 'UNDO COMPLETION' : 'MARK COMPLETE',
+                () => Navigator.pop(sheet, 'toggle'), const Color(0xff238349)),
+          ]),
         )),
-        Checkbox(
-          key: ValueKey('slot-$_week-$i'),
-          semanticLabel: 'Complete $text',
-          shape: const CircleBorder(),
-          activeColor: const Color(0xff238349),
-          value: checked,
-          onChanged: _saving || _prefs == null ? null : (_) => _toggle(i),
+      ),
+    );
+    if (!mounted) return;
+    if (result == 'read') read();
+    if (result == 'links' && verse != null) setState(() => _trail.add(verse));
+    if (result == 'toggle') await _toggle(i);
+  }
+
+  Widget _route(List<(String, StudyVerse?, VoidCallback)> stops) {
+    var next = 0;
+    while (next < stops.length && _slots.containsKey('$_week/$next')) {
+      next++;
+    }
+    return LayoutBuilder(builder: (context, bounds) {
+      final width = bounds.maxWidth;
+      final textSize = MediaQuery.textScalerOf(context).scale(15);
+      final compact = width < 310 || textSize > 19;
+      final stride = compact ? 110 + textSize * 3 : 94.0;
+      final points = [
+        for (var i = 0; i < stops.length; i++)
+          Offset(width * (compact ? [0.36, 0.59, 0.64, 0.41][i % 4]
+              : [0.46, 0.25, 0.31, 0.57, 0.74, 0.64, 0.41, 0.23][i % 8]),
+              47 + i * stride),
+      ];
+      return SizedBox(
+        height: stops.length * stride,
+        child: CustomPaint(
+          painter: _TrailPainter(points, [
+            for (var i = 0; i < stops.length; i++) _slots.containsKey('$_week/$i'),
+          ]),
+          child: Stack(children: [
+            for (var i = 0; i < stops.length; i++)
+              _node(i, stops[i], points[i], width, compact, i == next),
+          ]),
+        ),
+      );
+    });
+  }
+
+  Widget _node(int i, (String, StudyVerse?, VoidCallback) stop, Offset point,
+      double width, bool compact, bool current) {
+    final (label, verse, read) = stop;
+    final done = _slots.containsKey('$_week/$i');
+    final left = point.dx < width / 2;
+    final color = done ? const Color(0xff53bd21) : current ? _blue : const Color(0xffe1e9f1);
+    final shadow = done ? const Color(0xff329112) : current
+        ? const Color(0xff0476bb) : const Color(0xffb8c7d6);
+    final state = done ? 'Completed' : current ? 'Up next' : 'Reading ${i + 1}';
+    void open() => _stop(i, label, verse, read);
+    return Positioned(
+      top: point.dy - 43, left: 0, right: 0,
+      child: Stack(children: [
+        Positioned(
+          left: point.dx - 43,
+          top: 0,
+          child: Semantics(
+            button: true, label: '$label, $state', onTap: open,
+            child: ExcludeSemantics(child: GestureDetector(
+              key: ValueKey('slot-$_week-$i'),
+              onTap: open,
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero : const Duration(milliseconds: 180),
+                width: 86, height: 86,
+                padding: const EdgeInsets.fromLTRB(7, 6, 7, 12),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  border: Border.all(width: 4,
+                      color: current ? const Color(0xffb9e9ff) : Colors.white),
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: Container(
+                    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(36),
+                        boxShadow: [BoxShadow(offset: const Offset(0, 6), color: shadow)]),
+                    child: Icon(done ? Icons.check_rounded : verse == null
+                        ? Icons.open_in_new_rounded : current ? Icons.auto_stories_rounded
+                        : Icons.star_rounded, size: 33,
+                        color: done || current ? Colors.white : const Color(0xff8399af)),
+                  ),
+                ),
+              ),
+            )),
+          ),
+        ),
+        Padding(
+          padding: compact ? const EdgeInsets.only(top: 86)
+              : EdgeInsets.only(left: left ? point.dx + 49 : 0,
+                  right: left ? 0 : width - point.dx + 49),
+          child: SizedBox(
+            width: double.infinity,
+            height: compact ? null : 86,
+            child: ExcludeSemantics(child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: open,
+              child: Column(mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: compact ? CrossAxisAlignment.center
+                    : left ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+                children: [
+                  if (current)
+                    const Text('UP NEXT', style: TextStyle(
+                        fontWeight: FontWeight.w900, color: Color(0xff0075b2), fontSize: 12)),
+                  Text(label, textAlign: compact ? TextAlign.center : left ? TextAlign.left : TextAlign.right,
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15,
+                          color: done ? const Color(0xff257d13) : _ink)),
+                ]),
+            )),
+          ),
         ),
       ]),
     );
@@ -484,4 +609,32 @@ class _StudyPathState extends State<StudyPath> {
       },
     );
   }
+}
+
+class _TrailPainter extends CustomPainter {
+  const _TrailPainter(this.points, this.done);
+
+  final List<Offset> points;
+  final List<bool> done;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10;
+    for (var i = 1; i < points.length; i++) {
+      final a = points[i - 1];
+      final b = points[i];
+      final middle = (a.dy + b.dy) / 2;
+      final path = Path()
+        ..moveTo(a.dx, a.dy)
+        ..cubicTo(a.dx, middle, b.dx, middle, b.dx, b.dy);
+      paint.color = done[i - 1] ? const Color(0xffa1de70) : const Color(0xffe1e9f1);
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TrailPainter oldDelegate) => true;
 }

@@ -299,7 +299,7 @@ void main() {
       double dy(Finder f) => tester.getTopLeft(f).dy;
       // Same-stage consecutive pairs (rendered positions are
       // only comparable inside one scroll state): first the
-      // pinned stage over the scroll head, then, after scrolling
+      // stage above the resume card, then, after scrolling
       // the tail into view, plans over tools.
       final stage = dy(find.byKey(const ValueKey('ambient-stage')));
       final resume = dy(find.text('Continue reading'));
@@ -307,7 +307,8 @@ void main() {
       expect(stage < resume, isTrue);
       expect(resume < votd, isTrue);
       await tester.scrollUntilVisible(
-        find.text('STUDY TOOLS').first,
+        // Allow the lazy list to build the target before selecting it.
+        find.text('STUDY TOOLS'),
         200,
         scrollable: find.byType(Scrollable).first,
       );

@@ -163,3 +163,19 @@ const lessons = [
   Lesson('Revelation 15–22', [(65, 15, 22, 1)]),
   Lesson('Christmas', [(41, 2, 2, 19), (22, 7, 7, 14), (39, 1, 1, 20), (41, 1, 1, 46), (41, 2, 2, 1)]),
 ];
+
+// Local civil dates expressed as day numbers keep streaks stable across DST.
+int studyDay(DateTime date) => DateTime.utc(date.year, date.month, date.day)
+    .difference(DateTime.utc(1970)).inDays;
+
+int dailyStreak(Iterable<int> completions, DateTime now) {
+  final days = completions.toSet();
+  final today = studyDay(now);
+  var day = days.contains(today) ? today : today - 1;
+  var count = 0;
+  while (days.contains(day)) {
+    count++;
+    day--;
+  }
+  return count;
+}

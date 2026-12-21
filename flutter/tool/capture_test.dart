@@ -64,6 +64,21 @@ void main() {
         image.dispose();
       });
     }
+    await tester.pumpAndSettle();
+    expect(find.text('0-day streak'), findsOneWidget);
+    Future<void> checkSlot(int i) async {
+      await tester.tap(find.byKey(ValueKey('slot-51-$i')));
+      await tester.pumpAndSettle();
+    }
+    await checkSlot(0);
+    expect(find.text('1-day streak'), findsOneWidget);
+    await checkSlot(1);
+    expect(find.text('1-day streak'), findsOneWidget);
+    await checkSlot(0);
+    expect(find.text('Today complete'), findsOneWidget);
+    await checkSlot(1);
+    expect(find.text('0-day streak'), findsOneWidget);
+    await checkSlot(0);
     await save('Christmas-2026');
     await tester.tap(find.byTooltip('Next week'));
     await tester.pumpAndSettle();

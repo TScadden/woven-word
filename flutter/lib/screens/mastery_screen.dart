@@ -18,6 +18,17 @@ enum MasteryMode {
   final String subtitle;
   final IconData icon;
   final Color color;
+
+  Color get face => switch (this) {
+    MasteryMode.memorize => const Color(0xff205d91),
+    MasteryMode.quiz => const Color(0xff5b448d),
+    MasteryMode.flashcards => const Color(0xff176d67),
+  };
+  Color get depth => switch (this) {
+    MasteryMode.memorize => const Color(0xff113b61),
+    MasteryMode.quiz => const Color(0xff382855),
+    MasteryMode.flashcards => const Color(0xff0c4541),
+  };
 }
 
 Future<void> openMasterySource(BuildContext context) async {
@@ -81,34 +92,39 @@ class _MasteryScreenState extends State<MasteryScreen> {
 
   Widget tile(MasteryMode mode) => Semantics(
     button: true,
-    child: Material(
-      color: mode.color.withValues(alpha: 0.14),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: mode.color.withValues(alpha: 0.55), width: 1.5)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: () => start(mode),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(children: [
-            Container(width: 58, height: 58,
-              decoration: BoxDecoration(
-                color: mode.color,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [BoxShadow(color: mode.color.withValues(alpha: .45),
-                  offset: const Offset(0, 4))]),
-              child: Icon(mode.icon, color: Colors.white, size: 33)),
-            const SizedBox(width: 15),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(mode.label, style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w900)),
-              const SizedBox(height: 4),
-              Text(mode.subtitle, style: Theme.of(context).textTheme.bodyMedium),
+    child: Container(
+      decoration: BoxDecoration(
+        color: mode.face, borderRadius: BorderRadius.circular(30),
+        boxShadow: [BoxShadow(color: mode.depth, offset: const Offset(0, 7))]),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(30),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(30),
+          onTap: () => start(mode),
+          child: Padding(
+            padding: const EdgeInsets.all(15),
+            child: Row(children: [
+              Container(width: 58, height: 58,
+                decoration: BoxDecoration(
+                  color: Color.lerp(mode.color, Colors.white, .24),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white.withValues(alpha: .20), width: 2),
+                  boxShadow: [BoxShadow(color: mode.depth, offset: const Offset(0, 4))]),
+                child: Icon(mode.icon, color: Colors.white, size: 31)),
+              const SizedBox(width: 15),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(mode.label, style: const TextStyle(color: Colors.white,
+                    fontSize: 23, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 4),
+                Text(mode.subtitle, style: const TextStyle(color: Color(0xffeff6ff), fontSize: 13)),
+              ])),
+              const SizedBox(width: 7),
+              Container(width: 35, height: 35, decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .2), shape: BoxShape.circle),
+                child: const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 24)),
             ])),
-            const SizedBox(width: 5),
-            const Icon(Icons.chevron_right_rounded),
-          ])),
+          )),
       ),
     ),
   );
@@ -128,6 +144,13 @@ class _MasteryScreenState extends State<MasteryScreen> {
         Wrap(spacing: 8, runSpacing: 7, children: [
           for (final item in MasteryCourse.values)
             ChoiceChip(label: Text(item.label), selected: item == course,
+              shape: const StadiumBorder(),
+              showCheckmark: false,
+              backgroundColor: colors.surfaceContainerHighest,
+              side: BorderSide.none,
+              selectedColor: const Color(0xff205d91),
+              labelStyle: TextStyle(fontWeight: FontWeight.w700,
+                color: item == course ? Colors.white : colors.onSurface),
               onSelected: (_) => setState(() => course = item)),
         ]),
         const SizedBox(height: 18),
@@ -135,11 +158,14 @@ class _MasteryScreenState extends State<MasteryScreen> {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             color: const Color(0xff164774),
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: const [BoxShadow(color: Color(0xff0c3457), offset: Offset(0, 5))]),
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: const [BoxShadow(color: Color(0xff0b345a), offset: Offset(0, 8))]),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Icon(Icons.school_rounded, color: Color(0xffa7ddff), size: 28),
+              Container(width: 40, height: 40,
+                decoration: const BoxDecoration(color: Color(0xff78caff), shape: BoxShape.circle,
+                  boxShadow: [BoxShadow(color: Color(0xff0c3458), offset: Offset(0, 4))]),
+                child: const Icon(Icons.school_rounded, color: Color(0xff164774), size: 27)),
               const SizedBox(width: 10),
               const Expanded(child: Text('Your mastery', style: TextStyle(
                 color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20))),
@@ -157,7 +183,7 @@ class _MasteryScreenState extends State<MasteryScreen> {
         ),
         const SizedBox(height: 24),
         for (final mode in MasteryMode.values) ...[
-          tile(mode), const SizedBox(height: 14),
+          tile(mode), const SizedBox(height: 18),
         ],
         TextButton.icon(onPressed: () => openMasterySource(context),
           icon: const Icon(Icons.open_in_new_rounded),
@@ -246,15 +272,53 @@ class _MasterySessionState extends State<MasterySession> {
     }
   }
 
+  // Raised, rounded surfaces retain native tap targets and semantic buttons.
+  Widget raised(Widget child, Color depth, {double radius = 24}) => Container(
+    decoration: BoxDecoration(
+      color: depth, borderRadius: BorderRadius.circular(radius),
+      boxShadow: [BoxShadow(color: depth, offset: const Offset(0, 5))]),
+    child: child,
+  );
+
+  ButtonStyle bubbleStyle(Color face, {Color? disabledFace}) =>
+    OutlinedButton.styleFrom(
+      foregroundColor: Colors.white,
+      disabledForegroundColor: Colors.white,
+      backgroundColor: face,
+      disabledBackgroundColor: disabledFace ?? face,
+      minimumSize: const Size(48, 54),
+      padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+      textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+      side: BorderSide(color: Colors.white.withValues(alpha: .12), width: 1.5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    );
+
+  Widget bubbleAction(String text, VoidCallback? onTap, {bool primary = false, IconData? icon}) {
+    final face = primary ? const Color(0xff208b76) : widget.mode.face;
+    final depth = primary ? const Color(0xff10594c) : widget.mode.depth;
+    return raised(OutlinedButton(
+      style: bubbleStyle(face), onPressed: onTap,
+      child: icon == null ? Text(text, textAlign: TextAlign.center) :
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon), const SizedBox(width: 8),
+          Flexible(child: Text(text, textAlign: TextAlign.center)),
+        ]),
+    ), depth);
+  }
+
   Widget panel(List<Widget> children) => Container(
     width: double.infinity,
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: widget.mode.color.withValues(alpha: .13),
-      borderRadius: BorderRadius.circular(26),
-      border: Border.all(color: widget.mode.color.withValues(alpha: .60), width: 2),
+      color: widget.mode.face,
+      borderRadius: BorderRadius.circular(34),
+      border: Border.all(color: Colors.white.withValues(alpha: .12), width: 2),
+      boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 8))],
     ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+    child: DefaultTextStyle.merge(
+      style: const TextStyle(color: Colors.white),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+    ),
   );
 
   List<Widget> readingWidgets(MasteryReading? reading) => [
@@ -262,6 +326,7 @@ class _MasterySessionState extends State<MasterySession> {
     else if (reading == null) ...[
       const Text('Reference practice · passage text not bundled'),
       TextButton.icon(onPressed: () => openMasterySource(context),
+        style: TextButton.styleFrom(foregroundColor: const Color(0xffd8f6ff)),
         icon: const Icon(Icons.open_in_new), label: const Text('Open official reference list')),
     ] else ...[
       Text(reading.edition, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -282,41 +347,43 @@ class _MasterySessionState extends State<MasterySession> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       panel([
         Row(children: [
-          Icon(widget.mode.icon, color: widget.mode.color, size: 28),
+          Container(width: 42, height: 42, decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: .23), shape: BoxShape.circle,
+            boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 3))]),
+            child: Icon(widget.mode.icon, color: Colors.white, size: 25)),
           const SizedBox(width: 8),
           Expanded(child: Text(flashcards ? 'RECALL THE REFERENCE' : 'READ & RECITE',
             style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1))),
         ]),
         const SizedBox(height: 18),
         Text(current.topic, style: Theme.of(context).textTheme.titleLarge
-          ?.copyWith(fontWeight: FontWeight.w800)),
+          ?.copyWith(fontWeight: FontWeight.w800, color: Colors.white)),
         if (revealed) ...[
           const SizedBox(height: 15),
           Text(current.reference, style: Theme.of(context).textTheme.headlineSmall
-            ?.copyWith(fontWeight: FontWeight.w900)),
+            ?.copyWith(fontWeight: FontWeight.w900, color: Colors.white)),
           const SizedBox(height: 10),
           ...readingWidgets(reading),
         ] else ...[
           const SizedBox(height: 22),
-          Center(child: Icon(Icons.visibility_off_rounded,
-            size: 48, color: widget.mode.color)),
+          Center(child: Container(width: 95, height: 95,
+            decoration: BoxDecoration(color: const Color(0xff379b91), shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 6))]),
+            child: const Icon(Icons.visibility_off_rounded, size: 49, color: Colors.white))),
           const SizedBox(height: 12),
           const Center(child: Text('Try to recall it before revealing.')),
         ],
       ]),
-      const SizedBox(height: 18),
-      OutlinedButton.icon(
-        onPressed: saving ? null : () => setState(() => revealed = !revealed),
-        icon: Icon(revealed ? Icons.visibility_off : Icons.visibility),
-        label: Text(revealed ? 'Hide answer' : (flashcards ? 'Flip card' : 'Reveal answer'))),
+      const SizedBox(height: 25),
+      bubbleAction(revealed ? 'Hide answer' : (flashcards ? 'Flip card' : 'Reveal answer'),
+        saving ? null : () => setState(() => revealed = !revealed),
+        icon: revealed ? Icons.visibility_off : Icons.visibility),
       if (revealed) ...[
-        const SizedBox(height: 8),
+        const SizedBox(height: 17),
         Row(children: [
-          Expanded(child: OutlinedButton(onPressed: saving ? null : () => grade(false),
-            child: const Text('Practice again', textAlign: TextAlign.center))),
-          const SizedBox(width: 8),
-          Expanded(child: FilledButton(onPressed: saving ? null : () => grade(true),
-            child: const Text('I know it', textAlign: TextAlign.center))),
+          Expanded(child: bubbleAction('Practice again', saving ? null : () => grade(false))),
+          const SizedBox(width: 10),
+          Expanded(child: bubbleAction('I know it', saving ? null : () => grade(true), primary: true)),
         ]),
       ],
     ]);
@@ -324,26 +391,32 @@ class _MasterySessionState extends State<MasterySession> {
 
   Widget question() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     panel([
-      const Text('WHICH PASSAGE?', style: TextStyle(
-        fontWeight: FontWeight.w900, letterSpacing: 1)),
+      Row(children: [
+        Container(width: 42, height: 42, decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .23), shape: BoxShape.circle,
+          boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 3))]),
+          child: const Icon(Icons.quiz_rounded, color: Colors.white, size: 25)),
+        const SizedBox(width: 10), const Expanded(child: Text('WHICH PASSAGE?',
+          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1))),
+      ]),
       const SizedBox(height: 12),
       Text(current.topic, style: Theme.of(context).textTheme.headlineSmall
-          ?.copyWith(fontWeight: FontWeight.w900)),
+          ?.copyWith(fontWeight: FontWeight.w900, color: Colors.white)),
     ]),
-    const SizedBox(height: 18),
+    const SizedBox(height: 25),
     for (final choice in choices)
-      Padding(padding: const EdgeInsets.only(bottom: 10),
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-            backgroundColor: answer == null ? null :
-              choice.id == current.id ? Colors.green.withValues(alpha: .22) :
-              choice.id == answer!.id ? Colors.red.withValues(alpha: .18) : null),
+      Padding(padding: const EdgeInsets.only(bottom: 16),
+        child: raised(OutlinedButton(
+          style: bubbleStyle(const Color(0xff285c87),
+            disabledFace: answer == null ? null :
+              choice.id == current.id ? const Color(0xff218b62) :
+              choice.id == answer!.id ? const Color(0xffab4856) : const Color(0xff455770)),
           onPressed: answer == null ? () => setState(() {
             answer = choice;
             if (choice.id == current.id) score++;
           }) : null,
-          child: Text(choice.reference, textAlign: TextAlign.center))),
+          child: Text(choice.reference, textAlign: TextAlign.center)),
+          const Color(0xff173853))),
     if (answer != null) ...[
       panel([
         Text(answer!.id == current.id ? 'Correct!' : 'Not quite. The answer is:',
@@ -351,8 +424,8 @@ class _MasterySessionState extends State<MasterySession> {
         const SizedBox(height: 5),
         Text(current.reference), Text(current.topic),
       ]),
-      const SizedBox(height: 12),
-      FilledButton(onPressed: next, child: Text(index + 1 == total ? 'See results' : 'Next question')),
+      const SizedBox(height: 19),
+      bubbleAction(index + 1 == total ? 'See results' : 'Next question', next, primary: true),
     ],
   ]);
 
@@ -373,7 +446,7 @@ class _MasterySessionState extends State<MasterySession> {
           Text(quiz ? '$score / $total correct' : '$total passages reviewed',
             textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 24),
-          FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Back to Mastery')),
+          bubbleAction('Back to Mastery', () => Navigator.pop(context), primary: true),
         ] else ...[
           Text(current.course.label, style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),

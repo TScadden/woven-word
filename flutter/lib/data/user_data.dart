@@ -1031,7 +1031,14 @@ class UserDataStore {
   /// an empty model, never a throw. A legacy document migrates
   /// into the translation the stored preference names — the
   /// translation active at upgrade (board run 10).
-  static Future<UserDataStore> load(SharedPreferences prefs) async {
+  static Future<UserDataStore> load(SharedPreferences prefs) async =>
+      UserDataStore._(prefs, _readData(prefs));
+
+  /// Refresh an already-mounted reader from the shared preference cache.
+  /// Its tab can remain alive while another tab changes profiles or notes.
+  void refresh() => data = _readData(_prefs);
+
+  static UserData _readData(SharedPreferences prefs) {
     var data = UserData();
     final legacyTranslation = translationKeyForLabel(
       prefs.getString(translationPrefsKey),
@@ -1050,7 +1057,7 @@ class UserDataStore {
     } catch (_) {
       data = UserData();
     }
-    return UserDataStore._(prefs, data);
+    return data;
   }
 
   /// Writes the model's JSON string to SharedPreferences.

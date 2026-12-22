@@ -517,7 +517,13 @@ class PlansStore {
     required List<PlanSegment> segments,
     required PlanPace pace,
   }) {
-    final n = (document.customSeq[profileId] ?? 0) + 1;
+    // A restored backup may have a sequence below an existing custom ID.
+    // Never create two definitions that share the same progress identity.
+    var n = document.customSeq[profileId] ?? 0;
+    do {
+      n++;
+    } while (customFor(profileId, 'custom-$n') != null ||
+        progressFor(profileId, 'custom-$n') != null);
     final def = CustomPlanDef(
       id: 'custom-$n',
       name: name.trim(),
@@ -550,8 +556,17 @@ class PlansStore {
     }
   }
 
+  /// Delete only this profile's definitions, progress and sequence.
+  void deleteProfile(String profileId) {
+    document.progress.remove(profileId);
+    document.custom.remove(profileId);
+    document.customSeq.remove(profileId);
+  }
+
   Future<void> save() async {
-    await _prefs.setString(plansPrefsKey, encodeDocument(document));
+    if (!await _prefs.setString(plansPrefsKey, encodeDocument(document))) {
+      throw StateError('Could not save study plans');
+    }
   }
 }
 

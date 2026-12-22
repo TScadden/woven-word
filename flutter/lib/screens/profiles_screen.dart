@@ -247,6 +247,19 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     setState(() => _data.deleteProfile(id));
     final prefs = _prefs;
     if (prefs != null && !_data.hasProfile(id)) {
+      // Plans are a separate persisted document, not part of UserData.
+      final plans = await PlansStore.load(prefs);
+      plans.deleteProfile(id);
+      try {
+        await plans.save();
+        _plansStore = plans;
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not remove study plans.')),
+          );
+        }
+      }
       for (final key in prefs.getKeys().where((k) =>
           k.startsWith('cfm.') && k.endsWith('.$id')).toList()) {
         await prefs.remove(key);
@@ -289,6 +302,12 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   /// mutates nothing.
   Future<void> _exportBackup() async {
     final doc = Map<String, dynamic>.from(_data.toJson());
+    // First-run default is virtual, but a backup must include its bucket.
+    // Materialize it in the exported copy, never in the live model.
+    final profiles = doc['profiles'] as Map<String, dynamic>;
+    for (final id in _data.profileIds) {
+      profiles.putIfAbsent(id, () => ProfileData().toJson());
+    }
     doc['plans'] = (_plansStore?.document ?? PlansDocument()).toJson();
     final json = const JsonEncoder.withIndent('  ').convert(doc);
     final share = widget.shareBackup;

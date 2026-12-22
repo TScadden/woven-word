@@ -22,7 +22,7 @@ Future<String?> editStudyNote(BuildContext context, String title, String quote, 
         if (quote.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text('“$quote”', maxLines: 6, overflow: TextOverflow.ellipsis,
-              style: WwType.readerBody.copyWith(color: WwColors.ink)),
+              style: WwType.readerBody.copyWith(color: Theme.of(sheet).colorScheme.onSurface)),
         ],
         const SizedBox(height: 16),
         TextFormField(

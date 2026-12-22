@@ -83,6 +83,26 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
+    test('new custom plan cannot reuse an imported custom plan ID', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final store = await PlansStore.load(prefs);
+      final old = store.createCustom('default', name: 'Existing',
+          segments: [const PlanSegment(book: 0, from: 1, to: 2)],
+          pace: const PlanPace.days(2));
+      store.startPlan('default', old.id, DateTime(2026, 12, 21));
+      store.toggleChapter('default', old.id, 0);
+      store.document.customSeq['default'] = 0;
+      await store.save();
+      final restored = await PlansStore.load(prefs);
+      final created = restored.createCustom('default', name: 'New',
+          segments: [const PlanSegment(book: 1, from: 1, to: 2)],
+          pace: const PlanPace.days(2));
+      expect(created.id, isNot(old.id));
+      expect(restored.customFor('default', old.id)!.name, 'Existing');
+      expect(restored.progressFor('default', created.id), isNull);
+      expect(restored.progressFor('default', old.id)!.done, {0});
+    });
+
     test(
       'round-trip: raw JSON shape is exactly §4.5, state deep-equals',
       () async {

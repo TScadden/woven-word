@@ -321,6 +321,21 @@ class ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  /// The shell preserves this route while another tab edits study data.
+  /// Refresh before revealing it so edits cannot overwrite a newer profile
+  /// or a note saved in the notebook.
+  void refreshUserData() {
+    final store = _userStore;
+    if (!mounted || store == null) return;
+    store.refresh();
+    final changedProfile = _profileId != store.data.activeProfileId;
+    if (changedProfile) _dismissToolbar();
+    setState(() {
+      _userData = store.data;
+      _profileId = _userData.activeProfileId;
+    });
+  }
+
   Future<void> _retry() async {
     setState(() {
       _texts = null;

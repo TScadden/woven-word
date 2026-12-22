@@ -628,7 +628,9 @@ class ShellController extends ChangeNotifier
     // §6.4 write point: a tab switch away from Screens — and the
     // screen set is cheap to keep truthful at every switch.
     persistScreens();
+    if (id == 'screens') readerKey.currentState?.refreshUserData();
     tab = id;
+    if (id == 'home') unawaited(_loadUserData());
     _persistTab();
     notifyListeners();
   }
@@ -1383,7 +1385,7 @@ class ShellController extends ChangeNotifier
   /// top-bar back both resolve here (the reader delegates its
   /// priority rungs to its own state first).
   void handleBack() {
-    if (readerOpen) {
+    if (tab == 'screens' && readerOpen) {
       final state = readerKey.currentState;
       if (state != null && state.handlePriorityBack()) return;
       readerBackFallback();

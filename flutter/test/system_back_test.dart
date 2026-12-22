@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:woven_word/data/bible_data.dart';
 import 'package:woven_word/data/conference_data.dart';
 import 'package:woven_word/data/scripture_text.dart';
+import 'package:woven_word/data/user_data.dart';
 import 'package:woven_word/screens/shell_screen.dart';
 import 'package:woven_word/theme/ww_theme.dart';
 
@@ -174,6 +175,56 @@ void main() {
       expect(readerList(), findsOneWidget);
       expect(find.text('Genesis 1'), findsWidgets);
     });
+  });
+
+  testWidgets('back acts on the visible tab, not a parked reader', (tester) async {
+    addTearDown(tester.view.reset);
+    await pump(tester);
+    await openViaSearch(tester, 'John 3');
+    await tapTab(tester, 'Home');
+    await tester.tap(find.byTooltip('Profiles'));
+    await settleLanding(tester);
+    expect(find.text('New profile'), findsOneWidget);
+    await systemBack(tester);
+    expect(find.text('New profile'), findsNothing);
+    await tapTab(tester, 'Screens');
+    expect(find.text('John 3'), findsWidgets);
+    expect(readerList(), findsOneWidget);
+  });
+
+  testWidgets('parked reader reloads active profile before editing notes', (tester) async {
+    addTearDown(tester.view.reset);
+    final model = UserData();
+    final key = verseKey(0, 1, 1);
+    model.setNote('default', 'kjv', key, 'Original personal note');
+    final other = model.createProfile('Family');
+    model.setNote(other, 'kjv', key, 'Family original');
+    model.setActiveProfile('default');
+    await pumpShell(tester, data: data, texts: texts, prefs: {
+      UserDataStore.storageKey: model.exportJson(),
+    });
+    await openViaSearch(tester, 'Genesis 1');
+    await tapTab(tester, 'Home');
+    await tester.tap(find.byTooltip('Profiles'));
+    await settleLanding(tester);
+    await tester.tap(find.text('Family'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Back'));
+    await settleLanding(tester);
+    await tapTab(tester, 'Screens');
+    await tapVerseInPage(tester, 0, 'KJV Genesis 1:1 ');
+    expect(find.text('Family original'), findsOneWidget);
+    expect(find.text('Original personal note'), findsNothing);
+    await tester.tap(find.text('Edit note'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'Family updated');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    final prefs = await SharedPreferences.getInstance();
+    final reloaded = (await UserDataStore.load(prefs)).data;
+    expect(reloaded.activeProfileId, other);
+    expect(reloaded.note(other, 'kjv', key), 'Family updated');
+    expect(reloaded.note('default', 'kjv', key), 'Original personal note');
   });
 
   group('rung 3 — the active tab stack pops one level', () {

@@ -332,6 +332,55 @@ void main() {
       await tester.pump();
     }
 
+    testWidgets('first-run exported backup can be imported', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      String? shared;
+      await tester.pumpWidget(MaterialApp(
+        theme: wwTheme(),
+        home: ProfilesScreen(shareBackup: (json) async => shared = json),
+      ));
+      await tester.pump();
+      await tester.pump();
+      await scrollToRow(tester, 'Export backup');
+      await tester.tap(find.text('Export backup'));
+      await tester.pump();
+      final result = UserDataStore.validateImport(shared!);
+      expect(result.isValid, isTrue);
+      expect(result.data!.profileIds, ['default']);
+      expect((await prefs()).containsKey(UserDataStore.storageKey), isFalse);
+    });
+
+    testWidgets('deleting a profile removes only its persisted plans', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        UserDataStore.storageKey: _currentJson,
+      });
+      final sharedPrefs = await prefs();
+      final plans = await PlansStore.load(sharedPrefs);
+      for (final id in ['default', 'p1']) {
+        plans.startPlan(id, 'gospels', DateTime(2026, 12, 21));
+        plans.toggleChapter(id, 'gospels', 929);
+        plans.createCustom(id, name: 'My plan', segments: [
+          const PlanSegment(book: 0, from: 1, to: 2),
+        ], pace: const PlanPace.days(2));
+      }
+      await plans.save();
+      await tester.pumpWidget(MaterialApp(theme: wwTheme(), home: const ProfilesScreen()));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.byTooltip('Delete profile').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      final saved = await PlansStore.load(sharedPrefs);
+      expect(saved.document.progress.containsKey('p1'), isFalse);
+      expect(saved.document.custom.containsKey('p1'), isFalse);
+      expect(saved.document.customSeq.containsKey('p1'), isFalse);
+      expect(saved.progressFor('default', 'gospels')!.done, {929});
+      expect(saved.customsFor('default'), hasLength(1));
+      final data = (await UserDataStore.load(sharedPrefs)).data;
+      expect(data.profileIds, ['default']);
+    });
+
     testWidgets('section renders with verbatim copy', (tester) async {
       await pumpProfiles(tester);
       await scrollToRow(tester, 'Import backup');

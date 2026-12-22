@@ -358,7 +358,9 @@ class _DailyReaderState extends State<DailyReader> {
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
               IconButton(tooltip: 'Previous chapter', onPressed: ch == 0 ? null : () => _change(ch - 1),
                   icon: const Icon(Icons.chevron_left)),
-              Text(bible.chapterName(ch)),
+              Flexible(
+                child: Text(bible.chapterName(ch), textAlign: TextAlign.center),
+              ),
               IconButton(tooltip: 'Next chapter', onPressed: ch + 1 >= bible.chapters.length ? null : () => _change(ch + 1),
                   icon: const Icon(Icons.chevron_right)),
             ]),

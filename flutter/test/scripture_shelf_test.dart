@@ -140,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HistoricalDcPageReader), findsOneWidget);
     expect(tester.widgetList<SelectableText>(find.byType(SelectableText)).any((w) => w.textSpan?.toPlainText().contains('Hearken, O ye people of my church') ?? false), isTrue);
-    expect(historicalDcText.map((k,v) => MapEntry(k,v.length)), {1:39, 4:7, 89:21});
+    expect(historicalDcText.map((k,v) => MapEntry(k,v.length)), {1:39, 4:7, 89:21, 121:46, 136:42});
     await capture('Doctrine-and-Covenants-Text-Actual');
     await tester.tap(find.text('Original scan'));
     await waitForPrintedPage();

@@ -9,4 +9,4 @@
 
 - Original facsimile PDF SHA-256: cba4ea1c050e60551ebf1e5ce34004dc5561b4bbc7b967a4cc2bd93a91effb07. Local validation: all 257 pages, each 1400px, nonblank and decoded; 136 sections + declaration indexed. No OCR is displayed.
 
-- Readable D&C preview: Sections 1 (printed pages 1–3), 4 (page 6), and 89 (pages 154–155) manually transcribed against the bundled original page images, verifying verse sequence and including only the numbered verse bodies. Superscript footnote references, line-break hyphenation and typography normalized; headings and footnotes remain in scan. Other sections and declaration remain scan-only. No modern edition supplied.
+- Readable D&C preview: Sections 1 (printed pages 1–3), 4 (page 6), 89 (pages 154–155), 121 (pages 213–216), and 136 (pages 254–256) manually transcribed against the bundled original page images, verifying verse sequence and including only the numbered verse bodies. Superscript footnote references, line-break hyphenation and typography normalized; headings and footnotes remain in scan. Other sections and declaration remain scan-only. No modern edition supplied.

@@ -138,7 +138,6 @@ class _HistoricalChapterReaderState extends State<HistoricalChapterReader> {
         TextButton.icon(onPressed: chapter < widget.book.chapters.length ? () => setState(() { chapter++; first = 1; }) : null,
           icon: const Icon(Icons.chevron_right), label: const Text('Next')),
       ]),
-      ],
     ])),
   );
 }
@@ -174,7 +173,7 @@ class _HistoricalDcSourceState extends State<HistoricalDcSource> {
         return ListView(padding: const EdgeInsets.all(20), children: [
           const Text('1921 edition', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          const Text('1923 printing · offline facsimile. Read all 136 sections and the 1890 declaration in the original scan. Readable verse text is available for sections 1, 4 and 89 only; other sections are scan-only for now.'),
+          const Text('1923 printing · offline facsimile. Read all 136 sections and the 1890 declaration in the original scan. Readable verse text is available for sections 1, 4, 89, 121 and 136 only; other sections are scan-only for now.'),
           const SizedBox(height: 16),
           const Text('Sections', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),

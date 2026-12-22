@@ -32,7 +32,7 @@ jobs:
           WOVEN_KEY_ALIAS: ${{ secrets.WOVEN_KEY_ALIAS }}
           WOVEN_KEY_PASSWORD: ${{ secrets.WOVEN_KEY_PASSWORD }}
           WOVEN_STORE_PASSWORD: ${{ secrets.WOVEN_STORE_PASSWORD }}
-        run: flutter build apk --release --target-platform android-arm64 --build-number="$((2026122102 + ($(date +%s) - 1797811200) / 60))"
+        run: flutter build apk --release --target-platform android-arm64 --build-number="$((2026123620 + GITHUB_RUN_NUMBER))"
       - name: Stage arm64 APK
         run: cp flutter/build/app/outputs/flutter-apk/app-release.apk woven-word-flutter.apk
       - name: Print signer certificate

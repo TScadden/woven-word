@@ -42,7 +42,7 @@ jobs:
         run: |
           sed -i 's/signingConfigs.getByName("debug")/null/' android/app/build.gradle.kts
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --build-number="$((2026122102 + ($(date +%s) - 1797811200) / 60))"
+          flutter build apk --release --target-platform android-arm64 --build-number="$((2026123620 + GITHUB_RUN_NUMBER))"
       - name: Sign with the stable Woven Word release key
         env:
           KS_B64: ${{ secrets.WOVEN_KEYSTORE_BASE64 }}

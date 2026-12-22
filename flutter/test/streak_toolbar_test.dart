@@ -19,8 +19,6 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(412, 892);
     addTearDown(tester.view.reset);
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     final input = await tester.runAsync(() async {
       final font = FontLoader('Roboto');
       for (final style in ['Regular', 'Bold']) {

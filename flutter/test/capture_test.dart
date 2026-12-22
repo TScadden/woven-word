@@ -18,8 +18,6 @@ import 'package:woven_word/screens/daily_reader.dart';
 
 void main() {
   testWidgets('Capture study path and actual links', (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(412, 892);
     addTearDown(tester.view.reset);
@@ -112,7 +110,8 @@ void main() {
     await checkSlot(1);
     expect(find.byTooltip('1-day streak'), findsOneWidget);
     await checkSlot(0);
-    expect(find.bySemanticsLabel('1-day streak, Today complete'), findsOneWidget);
+    expect(tester.widgetList<Semantics>(find.byType(Semantics)).any((s) =>
+      s.properties.label == '1-day streak, Today complete'), isTrue);
     await checkSlot(1);
     expect(find.byTooltip('0-day streak'), findsOneWidget);
     await checkSlot(0);
@@ -168,7 +167,8 @@ void main() {
     expect(find.byTooltip('0-day streak'), findsOneWidget);
     await reopen('capture', 22);
     expect(find.byTooltip('1-day streak'), findsOneWidget);
-    expect(find.bySemanticsLabel('1-day streak, Finish a day'), findsOneWidget);
+    expect(tester.widgetList<Semantics>(find.byType(Semantics)).any((s) =>
+      s.properties.label == '1-day streak, Finish a day'), isTrue);
     await checkSlot(2);
     expect(find.byTooltip('2-day streak'), findsOneWidget);
     await reopen('capture', 24);

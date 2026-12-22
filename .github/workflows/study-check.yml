@@ -57,11 +57,12 @@ jobs:
           trap 'rm -f "$key"' EXIT
           echo "$KS_B64" | base64 -d > "$key"
           TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$TOOLS/apksigner" sign --ks "$key" --ks-key-alias "$ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out Study.apk flutter/build/app/outputs/flutter-apk/app-release.apk
-          "$TOOLS/apksigner" verify --print-certs Study.apk
-          "$TOOLS/aapt" dump badging Study.apk > /tmp/package.txt
+          "$TOOLS/apksigner" sign --ks "$key" --ks-key-alias "$ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out Abide.apk flutter/build/app/outputs/flutter-apk/app-release.apk
+          "$TOOLS/apksigner" verify --print-certs Abide.apk
+          "$TOOLS/aapt" dump badging Abide.apk > /tmp/package.txt
           grep -F "package: name='com.tscadden.woven_word'" /tmp/package.txt
           grep -F "launchable-activity: name='com.tscadden.woven_word.MainActivity'" /tmp/package.txt
-          sha256sum Study.apk
+          grep -F "application-label:'Abide'" /tmp/package.txt
+          sha256sum Abide.apk
       - uses: actions/upload-artifact@v4
-        with: { name: android-update, path: Study.apk, if-no-files-found: error }
+        with: { name: android-update, path: Abide.apk, if-no-files-found: error }

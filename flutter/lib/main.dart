@@ -15,7 +15,7 @@ class WovenWordApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(valueListenable: darkStudy, builder: (_, dark, child) => MaterialApp(
-      title: 'Come, Follow Me Study',
+      title: 'Abide',
       debugShowCheckedModeBanner: false,
       theme: studyTheme(dark: dark),
       home: const StudyLaunch(),

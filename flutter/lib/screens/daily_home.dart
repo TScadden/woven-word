@@ -60,7 +60,7 @@ class StudySplash extends StatelessWidget {
     backgroundColor: studyGreen,
     body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
       CustomPaint(size: Size.square(164), painter: _BookMark()),
-      Text('Come, Follow Me', style: TextStyle(color: Colors.white,
+      Text('Abide', style: TextStyle(color: Colors.white,
           fontWeight: FontWeight.w900, fontSize: 29)),
       SizedBox(height: 8),
       Text('DAILY STUDY', style: TextStyle(color: Color(0xffffdf92),

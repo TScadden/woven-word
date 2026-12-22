@@ -58,9 +58,9 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     _seen = studyDay(_now);
     final s = _schedule;
     if (s != null && s.seminary) {
-      final plan = s.plan;
+      final plan = _classes(s);
       final i = plan.indexWhere((v) => studyDay(v.$1) >= _seen);
-      _class = i < 0 && plan.isNotEmpty ? plan.length - 1 : i < 0 ? 0 : i;
+      _class = i > 0 && i < plan.length && plan[i].$1.year > s.year ? i-1 : i < 0 && plan.isNotEmpty ? plan.length - 1 : i < 0 ? 0 : i;
     }
     _go(_today >= _first && _today < _end ? _today :
         _schedule?.pin == null && _now.year >= 2027 ? _end - 1 : _first);
@@ -95,47 +95,87 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
           if (mounted) setState(() {});
         }));
   }
+  List<(DateTime, int)> _classes(Schedule s) => [
+    if (s.pin != 2027) ..._yearPlan(s, 2026),
+    if (s.pin != 2026) ..._yearPlan(s, 2027),
+  ];
+
+  List<(DateTime, int)> _yearPlan(Schedule s, int year) {
+    final prefs = s.prefs;
+    return meetings(year, s.days, DateTime.tryParse(prefs.getString('class.date.$year') ?? '') ??
+        DateTime(year,1,4), prefs.getInt('class.lesson.$year') ?? 1, s.summer);
+  }
+
+  Future<void> _lesson(DateTime date, int n) async {
+    final year = date.year;
+    final ref = curriculum[year]![n-1];
+    final done = _slots.containsKey('$year/$n');
+    final address = verseAddress(widget.data, WwTradition.none,
+        ref.split(RegExp(r'[–;,]')).first.replaceAll(': ', ':').replaceFirstMapped(RegExp(r' (\d+)$'), (m) => ' ${m[1]}:1'));
+    final result = await showModalBottomSheet<String>(context: context, showDragHandle: true,
+      isScrollControlled: true, builder: (ctx) => SafeArea(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20,0,20,24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Lesson $n · ${MaterialLocalizations.of(ctx).formatMediumDate(date)}'),
+          const SizedBox(height: 8),
+          _heading(ref),
+          if (address != null) ListTile(leading: const Icon(Icons.menu_book_rounded),
+            title: const Text('Read chapter'), onTap: () => Navigator.pop(ctx,'read')),
+          ListTile(leading: const Icon(Icons.open_in_new_rounded), title: Text('Seminary manual · Lesson $n'),
+            onTap: () => _open(teacherManual(year))),
+          _button(done ? 'UNDO COMPLETION' : 'MARK COMPLETE', () => Navigator.pop(ctx,'mark'), const Color(0xff238349)),
+        ]))));
+    if (!mounted) return;
+    if (result == 'mark') await _toggle(year,n);
+    if (result == 'read' && address != null && mounted) await widget.open(context,address);
+  }
+
   Widget _seminary(Schedule s) {
-    final plan = s.plan;
+    final plan = _classes(s);
     if (plan.isEmpty) return Center(child: TextButton(onPressed: _settings, child: const Text('Set class days')));
-    final start = _class.clamp(0, plan.length - 1);
-    final year = s.year;
+    final start = _class.clamp(0,plan.length-1);
+    final (date,n) = plan[start];
+    final year = date.year;
     final refs = curriculum[year]!;
+    final count = _slots.keys.where((k) => k.startsWith('$year/')).length;
+    bool done(int i) => _slots.containsKey('${plan[i].$1.year}/${plan[i].$2}');
+    var next = start;
+    while (next < plan.length && done(next)) { next++; }
     final dates = MaterialLocalizations.of(context);
-    return ListView.builder(key: ValueKey('$year-$start'), padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: plan.length - start + 1, itemBuilder: (context, i) {
-        if (i == 0) {
-          return Column(children: [
+    return ListView.builder(key: ValueKey('class-$year-$start-$_jump'),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      itemCount: 1 + ((plan.length-start)/8).ceil(), itemBuilder: (context,index) {
+        if (index == 0) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              IconButton(tooltip: 'Previous class', onPressed: start == 0 ? null : () => setState(() => _class--), icon: const Icon(Icons.chevron_left)),
-              Expanded(child: Text('$year · ${year == 2026 ? "Old" : "New"} Testament', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold))),
-              IconButton(tooltip: 'Next class', onPressed: start+1 >= plan.length ? null : () => setState(() => _class++), icon: const Icon(Icons.chevron_right)),
+              IconButton(tooltip: 'Previous class', onPressed: start == 0 ? null : () => setState(() => _class = start-1), icon: const Icon(Icons.chevron_left)),
+              Expanded(child: Text(dates.formatMediumDate(date), textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w900,fontSize:17))),
+              IconButton(tooltip: 'Next class', onPressed: start+1 == plan.length ? null : () => setState(() => _class = start+1), icon: const Icon(Icons.chevron_right)),
             ]),
+            Container(padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: const Color(0xff238349),borderRadius: BorderRadius.circular(20)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
+                Text('$year · ${year == 2026 ? "OLD" : "NEW"} TESTAMENT · LESSON $n',
+                  style: const TextStyle(color: Colors.white,fontWeight: FontWeight.w800,fontSize:12)),
+                const SizedBox(height:6),
+                Text(refs[n-1],style: const TextStyle(color: Colors.white,fontSize:22,fontWeight:FontWeight.w900)),
+                const SizedBox(height:8),
+                Row(children: [Expanded(child: LinearProgressIndicator(value: count/refs.length,
+                  color: Colors.white,backgroundColor: Colors.white30,minHeight:7,borderRadius:BorderRadius.circular(5))),
+                  const SizedBox(width:12),Text('$count / ${refs.length} lessons',style:const TextStyle(color:Colors.white))]),
+              ])),
             _streak(),
-            ListTile(title: const Text('Class schedule'), subtitle: Text('Lesson ${plan[start].$2} of ${refs.length}'),
-              trailing: const Icon(Icons.tune), onTap: _settings),
+            Row(children: [Expanded(child:_heading('Class schedule')),
+              IconButton(tooltip:'Edit class schedule',onPressed:_settings,icon:const Icon(Icons.tune))]),
           ]);
         }
-        final (date, n) = plan[start+i-1];
-        final ref = refs[n-1];
-        final done = _slots.containsKey('$year/$n');
-        final address = verseAddress(widget.data, WwTradition.none,
-          ref.split(RegExp(r'[–;,]')).first.replaceAll(': ', ':').replaceFirstMapped(RegExp(r' (\d+)$'), (m) => ' ${m[1]}:1'));
-        return Card(margin: const EdgeInsets.only(bottom: 12), child: Padding(padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              CircleAvatar(child: done ? const Icon(Icons.check) : Text('$n')),
-              const SizedBox(width: 12),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(dates.formatMediumDate(date)), Text(ref, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18))])),
-            ]),
-            Wrap(alignment: WrapAlignment.spaceBetween, children: [
-              if (address != null) TextButton(onPressed: () => widget.open(context, address), child: const Text('Read chapter')),
-              TextButton(onPressed: () => _open(teacherManual(year)), child: Text('Manual · Lesson $n')),
-            ]),
-            FilledButton.tonal(onPressed: _saving ? null : () => _toggle(year, n),
-              child: Text(done ? 'Undo completion' : 'Complete lesson')),
-          ])));
+        final first = start+(index-1)*8;
+        final last = (first+8).clamp(0,plan.length);
+        return _trailLayout(first,last,done,(i,point,width,compact) {
+          final (day,number) = plan[i];
+          return _node(day.year,number,const [],point,width,compact,i==next,classDate: day);
+        });
       });
   }
   final _trail = <StudyVerse>[];
@@ -680,26 +720,32 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     if (week == _today && start <= _now.weekday % 7 && !_slots.containsKey('$week/${_now.weekday % 7}')) {
       next = _now.weekday % 7;
     }
+    return _trailLayout(start,stops.length,(i) => _slots.containsKey('$week/$i'),
+        (i,point,width,compact) => _node(week,i,stops[i],point,width,compact,i==next));
+  }
+
+  Widget _trailLayout(int start,int end,bool Function(int) done,
+      Widget Function(int,Offset,double,bool) node) {
     return LayoutBuilder(builder: (context, bounds) {
       final width = bounds.maxWidth;
       final textSize = MediaQuery.textScalerOf(context).scale(15);
       final compact = width < 310 || textSize > 19;
       final stride = compact ? 120 + textSize * 4 : 94.0;
       final points = [
-        for (var i = start; i < stops.length; i++)
+        for (var i = start; i < end; i++)
           Offset(width * (compact ? [0.36, 0.59, 0.64, 0.41][i % 4]
               : [0.46, 0.25, 0.31, 0.57, 0.74, 0.64, 0.41, 0.23][i % 8]),
               47 + (i - start) * stride),
       ];
       return SizedBox(
-        height: (stops.length - start) * stride,
+        height: (end - start) * stride,
         child: CustomPaint(
           painter: _TrailPainter(points, [
-            for (var i = start; i < stops.length; i++) _slots.containsKey('$week/$i'),
+            for (var i = start; i < end; i++) done(i),
           ]),
           child: Stack(children: [
-            for (var i = start; i < stops.length; i++)
-              _node(week, i, stops[i], points[i - start], width, compact, i == next),
+            for (var i = start; i < end; i++)
+              node(i,points[i-start],width,compact),
           ]),
         ),
       );
@@ -707,17 +753,23 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   }
 
   Widget _node(int week, int i, List<ReadingPart> stop, Offset point,
-      double width, bool compact, bool current) {
-    final label = _summary(i, stop);
+      double width, bool compact, bool current, {DateTime? classDate}) {
+    final label = classDate == null ? _summary(i, stop) : curriculum[week]![i-1];
     final today = week == _today && i == _now.weekday % 7;
-    final date = '${dayNames[i].substring(0, 3)} · ${dayLabel(week, i)}';
+    final date = classDate != null ? '${MaterialLocalizations.of(context).formatMediumDate(classDate)} · $week' : '${dayNames[i].substring(0, 3)} · ${dayLabel(week, i)}';
     final done = _slots.containsKey('$week/$i');
     final left = point.dx < width / 2;
     final color = done ? const Color(0xff53bd21) : current ? _blue : const Color(0xffe1e9f1);
     final shadow = done ? const Color(0xff329112) : current
         ? const Color(0xff0476bb) : const Color(0xffb8c7d6);
     final state = done ? 'Completed' : current ? 'Up next' : 'Reading ${i + 1}';
-    void open() => _stop(week, i, stop);
+    void open() {
+      if (classDate != null) {
+        _lesson(classDate,i);
+      } else {
+        _stop(week,i,stop);
+      }
+    }
     return Positioned(
       top: point.dy - 43, left: 0, right: 0,
       child: Stack(children: [
@@ -745,7 +797,7 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                   child: Container(
                     decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(36),
                         boxShadow: [BoxShadow(offset: const Offset(0, 6), color: shadow)]),
-                    child: Icon(done ? Icons.check_rounded : i == 6
+                    child: Icon(done ? Icons.check_rounded : classDate != null ? (current ? Icons.auto_stories_rounded : Icons.star_rounded) : i == 6
                         ? Icons.forum_rounded : i == 0 ? Icons.church_rounded
                         : current ? Icons.auto_stories_rounded : Icons.star_rounded, size: 33,
                         color: done || current ? Colors.white : const Color(0xff8399af)),
@@ -772,7 +824,7 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                   Text(today ? 'TODAY · ${dayLabel(week, i)}' : date,
                       style: TextStyle(fontWeight: FontWeight.w900,
                           color: _dark ? const Color(0xffadd8ed) : today ? const Color(0xff0075b2) : const Color(0xff536779), fontSize: 13)),
-                  Text(label, textAlign: compact ? TextAlign.center : left ? TextAlign.left : TextAlign.right,
+                  Text(label, maxLines: classDate == null ? null : 2, overflow: TextOverflow.ellipsis, textAlign: compact ? TextAlign.center : left ? TextAlign.left : TextAlign.right,
                       style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15,
                           color: done ? (_dark ? _green : const Color(0xff257d13)) : _ink)),
                 ]),

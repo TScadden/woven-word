@@ -304,6 +304,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Seminary'), findsOneWidget);
     await save('Seminary');
+    await tester.tap(find.byKey(const ValueKey('slot-2027-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MARK COMPLETE'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 159 lessons'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   }, skip: !const bool.fromEnvironment('CAPTURE'));
 }

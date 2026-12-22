@@ -13,7 +13,7 @@ void main() {
       final urls = <String>{};
       for (var n = 1; n <= lessons.length; n++) {
         final link = studentLessonUrl(year, n);
-        expect(link, startsWith(studentManual(year).split('?').first + '/'));
+        expect(link, startsWith('${studentManual(year).split('?').first}/'));
         expect(Uri.parse(link).queryParameters['lang'], 'eng');
         expect(link, isNot(contains('teacher')));
         expect(urls.add(link), isTrue);

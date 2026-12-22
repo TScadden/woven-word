@@ -108,7 +108,7 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
             _cover('Book of Mormon', '1920 edition', Icons.menu_book_rounded,
                 const Color(0xff12789b), const Color(0xff10445d), () =>
                   Navigator.push<void>(context, MaterialPageRoute(builder: (_) => const HistoricalBomShelf()))),
-            _cover('Doctrine & Covenants', '1921 edition · scan', Icons.description_rounded,
+            _cover('Doctrine & Covenants', '1921 edition · facsimile', Icons.description_rounded,
                 const Color(0xff3159a9), const Color(0xff202f64), () =>
                   Navigator.push<void>(context, MaterialPageRoute(builder: (_) => const HistoricalDcSource()))),
           ],

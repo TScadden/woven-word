@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -12,6 +16,7 @@ class HistoricalBomShelf extends StatefulWidget {
 
 class _HistoricalBomShelfState extends State<HistoricalBomShelf> {
   late Future<HistoricalScripture> _data = HistoricalScripture.load();
+  String query = '';
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -27,17 +32,39 @@ class _HistoricalBomShelfState extends State<HistoricalBomShelf> {
         }
         final data = snapshot.data;
         if (data == null) return const Center(child: CircularProgressIndicator());
+        final address = data.address(query);
+        final q = query.toLowerCase().trim();
+        final matching = q.isEmpty ? data.books : data.books.where((b) => b.name.toLowerCase().contains(q));
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
             const Text('1920 edition', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            TextField(
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: '1 Nephi 3:7 or a phrase'),
+              onChanged: (v) => setState(() => query = v),
+              onSubmitted: (v) {
+                final result = data.address(v);
+                if (result != null) {
+                  openHistoricalChapter(context, result.$1, result.$2, first: result.$3);
+                }
+              },
+            ),
+            if (address != null) ListTile(title: Text('${address.$1.name} ${address.$2}:${address.$3}'), trailing: const Icon(Icons.chevron_right),
+              onTap: () => openHistoricalChapter(context, address.$1, address.$2, first: address.$3)),
+            if (address == null && q.length >= 3 && matching.isEmpty) ...[
+              for (final hit in historicalMatches(data, q).take(30))
+                ListTile(title: Text('${hit.$1.name} ${hit.$2}:${hit.$3}'),
+                  subtitle: Text(hit.$1.chapters[hit.$2 - 1][hit.$3 - 1], maxLines: 2, overflow: TextOverflow.ellipsis),
+                  onTap: () => openHistoricalChapter(context, hit.$1, hit.$2, first: hit.$3)),
+            ],
             const SizedBox(height: 8),
             const Text(historicalBomCredit),
             TextButton(
               onPressed: () => launchUrl(Uri.parse('https://github.com/BYU-ODH/OpenScripture'), mode: LaunchMode.externalApplication),
               child: const Text('Source & license'),
             ),
-            for (final book in data.books)
+            for (final book in matching)
               Card(child: ExpansionTile(
                 title: Text(book.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 leading: const Icon(Icons.menu_book_rounded),
@@ -59,6 +86,18 @@ class _HistoricalBomShelfState extends State<HistoricalBomShelf> {
 void openHistoricalChapter(BuildContext context, HistoricalBook book, int chapter, {int first = 1}) {
   Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
       HistoricalChapterReader(book: book, firstChapter: chapter, firstVerse: first)));
+}
+
+Iterable<(HistoricalBook, int, int)> historicalMatches(HistoricalScripture data, String q) sync* {
+  for (final book in data.books) {
+    for (var c = 0; c < book.chapters.length; c++) {
+      for (var v = 0; v < book.chapters[c].length; v++) {
+        if (book.chapters[c][v].toLowerCase().contains(q)) {
+          yield (book, c + 1, v + 1);
+        }
+      }
+    }
+  }
 }
 
 class HistoricalChapterReader extends StatefulWidget {
@@ -102,27 +141,121 @@ class _HistoricalChapterReaderState extends State<HistoricalChapterReader> {
   );
 }
 
-class HistoricalDcSource extends StatelessWidget {
+/// Faithful facsimile of the 1921 edition, 1923 printing. The printed
+/// page is bundled, not OCR; text selection and verse search are not
+/// claimed until a separate historical transcription is proofread.
+class HistoricalDcSource extends StatefulWidget {
   const HistoricalDcSource({super.key});
+
+  @override
+  State<HistoricalDcSource> createState() => _HistoricalDcSourceState();
+}
+
+class _HistoricalDcSourceState extends State<HistoricalDcSource> {
+  late Future<List<int>> _index = _loadDcIndex();
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Doctrine & Covenants')),
-    body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('1921 edition', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 12),
-      const Text('Read the original historical printing. This edition includes sections 1–136 and the 1890 declaration. The searchable in-app transcription is being verified before it is included.'),
-      const SizedBox(height: 16),
-      FilledButton.icon(
-        icon: const Icon(Icons.open_in_new),
-        label: const Text('Open 1921 facsimile'),
-        onPressed: () async {
-          final ok = await launchUrl(Uri.parse('https://archive.org/details/doctrineandcove01saingoog'), mode: LaunchMode.externalApplication);
-          if (!ok && context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to open the source scan.')));
+    body: SafeArea(child: FutureBuilder<List<int>>(
+      future: _index,
+      builder: (context, snap) {
+        if (snap.hasError) return Center(child: FilledButton(
+          onPressed: () => setState(() => _index = _loadDcIndex()),
+          child: const Text('Retry loading edition')));
+        final pages = snap.data;
+        if (pages == null) return const Center(child: CircularProgressIndicator());
+        void open(int index) => Navigator.push<void>(context, MaterialPageRoute(
+          builder: (_) => HistoricalDcPageReader(startPage: pages[index],
+            label: index == 136 ? 'Official Declaration 1' : 'Section ${index + 1}')));
+        return ListView(padding: const EdgeInsets.all(20), children: [
+          const Text('1921 edition', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text('1923 printing · offline facsimile. Read the original printed pages, including sections 1–136 and the 1890 declaration. Pinch to zoom. A searchable text edition is not yet included.'),
+          const SizedBox(height: 16),
+          const Text('Sections', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (var i = 0; i < 136; i++)
+              Semantics(button: true, label: 'Section ${i + 1}',
+                child: ActionChip(label: Text('${i + 1}'), onPressed: () => open(i))),
+          ]),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: () => open(136), child: const Text('Official Declaration 1')),
+          const SizedBox(height: 12),
+          TextButton.icon(icon: const Icon(Icons.open_in_new),
+            label: const Text('Open original scan'),
+            onPressed: () => launchUrl(Uri.parse('https://archive.org/details/doctrinecovenant0000jose_n3n7'), mode: LaunchMode.externalApplication)),
+          const Text('Historical printing; public domain in the United States. Abide is not an official Church publication.'),
+        ]);
+      },
+    )),
+  );
+}
+
+Future<List<int>> _loadDcIndex() async {
+  final raw = jsonDecode(await rootBundle.loadString('assets/dc1921/index.json')) as Map;
+  final pages = List<int>.from(raw['sections'] as List);
+  if (pages.length != 137 || pages.any((p) => p < 17 || p > 273)) {
+    throw const FormatException('Invalid historical section index');
+  }
+  return pages;
+}
+
+Future<Uint8List> _loadDcPage(int page) async {
+  final first = 17 + ((page - 17) ~/ 8) * 8;
+  final data = await rootBundle.load('assets/dc1921/pages-$first.zip');
+  final archive = ZipDecoder().decodeBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+  final file = archive.files.firstWhere((f) => f.name == '$page.png');
+  return Uint8List.fromList(file.content);
+}
+
+class HistoricalDcPageReader extends StatefulWidget {
+  const HistoricalDcPageReader({super.key, required this.startPage, required this.label});
+  final int startPage;
+  final String label;
+
+  @override
+  State<HistoricalDcPageReader> createState() => _HistoricalDcPageReaderState();
+}
+
+class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
+  late int page = widget.startPage;
+  late Future<Uint8List> _image = _loadDcPage(page);
+  void _move(int next) => setState(() {
+    page = next.clamp(17, 273);
+    _image = _loadDcPage(page);
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.label)),
+    body: SafeArea(child: Column(children: [
+      Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Text('1921 edition · printed page ${page - 16}')),
+      Expanded(child: FutureBuilder<Uint8List>(
+        future: _image,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError || snap.data == null) {
+            return Center(child: FilledButton(onPressed: () => _move(page),
+              child: const Text('Retry loading page')));
+          }
+          return InteractiveViewer(
+            key: ValueKey(page), maxScale: 5,
+            child: Center(child: Image.memory(snap.data!, fit: BoxFit.contain,
+              semanticLabel: 'Historical printed page ${page - 16}')),
+          );
         },
-      ),
-      const SizedBox(height: 8),
-      const Text('Public-domain historical edition in the United States. Abide is not an official Church publication.'),
+      )),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        TextButton.icon(onPressed: page > 17 ? () => _move(page - 1) : null,
+            icon: const Icon(Icons.chevron_left), label: const Text('Previous')),
+        TextButton.icon(onPressed: page < 273 ? () => _move(page + 1) : null,
+            icon: const Icon(Icons.chevron_right), label: const Text('Next')),
+      ]),
     ])),
   );
 }

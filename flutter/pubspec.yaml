@@ -67,6 +67,7 @@ flutter:
   assets:
     - assets/app_icon.png
     - assets/bom1920.json.gz
+    - assets/dc1921/
     - assets/conference.json.gz
     - assets/confessions.json.gz
     - assets/data.json.gz

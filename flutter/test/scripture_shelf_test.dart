@@ -31,6 +31,12 @@ void main() {
         }
       }
       await font.load();
+      final serif = File('/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf');
+      if (serif.existsSync()) {
+        final loader = FontLoader('Georgia')
+          ..addFont(Future.value(ByteData.sublistView(serif.readAsBytesSync())));
+        await loader.load();
+      }
       final icons = FontLoader('MaterialIcons')
         ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
       await icons.load();
@@ -104,7 +110,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Doctrine & Covenants'));
     await tester.pumpAndSettle();
-    expect(find.text('Open 1921 facsimile'), findsOneWidget);
+    expect(find.text('Sections'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ActionChip, '1').first);
+    await tester.pump();
+    await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 500)); });
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoricalDcPageReader), findsOneWidget);
+    expect(find.byType(Image), findsWidgets);
+    await capture('Doctrine-and-Covenants-Actual');
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('1921 edition · printed page 2'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'John 3:16');

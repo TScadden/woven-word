@@ -46,7 +46,9 @@ class HistoricalScripture {
     for (final book in books) {
       if (book.name.toLowerCase() != name) continue;
       if (ch < 1 || ch > book.chapters.length ||
-          verse < 1 || verse > book.chapters[ch - 1].length) return null;
+          verse < 1 || verse > book.chapters[ch - 1].length) {
+        return null;
+      }
       return (book, ch, verse);
     }
     return null;

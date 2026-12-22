@@ -437,14 +437,19 @@ class _MasterySessionState extends State<MasterySession> {
         const SizedBox(height: 12),
         ...readingWidgets(masteryReading(current, widget.data, widget.texts, bom)),
       ]),
-      const SizedBox(height: 19),
-      bubbleAction(index + 1 == total ? 'See results' : 'Next question', next, primary: true),
     ],
   ]);
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.mode.label)),
+    bottomNavigationBar: quiz && answer != null && !finished
+      ? SafeArea(child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+          child: bubbleAction(index + 1 == total ? 'See results' : 'Next question',
+            next, primary: true),
+        ))
+      : null,
     body: SafeArea(child: ListView(
       key: ValueKey(finished ? -1 : index),
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),

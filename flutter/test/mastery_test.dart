@@ -103,6 +103,7 @@ void main() {
     Future<void> tapText(String label) async {
       final finder = find.text(label).last;
       await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
       await tester.tap(finder);
       await tester.pumpAndSettle();
     }
@@ -168,6 +169,7 @@ void main() {
       final choices = tester.widgetList<OutlinedButton>(find.byType(OutlinedButton)).toList();
       final wrong = choices.firstWhere((b) => (b.child as Text).data != questions[i].reference);
       await tester.ensureVisible(find.byWidget(wrong));
+      await tester.pumpAndSettle();
       await tester.tap(find.byWidget(wrong));
       await tester.pumpAndSettle();
       expect(find.text('Not quite. The answer is:'), findsOneWidget);

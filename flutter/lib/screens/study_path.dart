@@ -81,21 +81,39 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     if (mounted) _reset();
   }
   Set<int> get _history => {..._previousDays, ..._slots.values};
-  Widget _streak() {
+  Widget _streakAction() {
     final store = _store;
     final status = Streak(_history, studyDay(_now), store?.credits ?? []);
-    return Card(margin: const EdgeInsets.symmetric(vertical: 10),
-      color: _dark ? const Color(0xff392c23) : const Color(0xfffff3de),
-      child: ListTile(
-        leading: const Icon(Icons.local_fire_department_rounded, color: Colors.orange, size: 32),
-        title: Text('${status.length}-day streak', style: const TextStyle(fontWeight: FontWeight.w900)),
-        subtitle: Text(_history.contains(studyDay(_now)) ? 'Today complete' : 'Finish a day'),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.ac_unit, color: Colors.lightBlue), Text(' ${status.available}'), const Icon(Icons.chevron_right)]),
-        onTap: store == null ? null : () async {
-          await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => StreakScreen(_history, store)));
-          if (mounted) setState(() {});
-        }));
+    final completed = _history.contains(studyDay(_now));
+    return Tooltip(
+      message: '${status.length}-day streak',
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: '${status.length}-day streak, ${completed ? 'Today complete' : 'Finish a day'}',
+        child: TextButton(
+          key: const ValueKey('study-streak-action'),
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xffffa125),
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          onPressed: store == null ? null : () async {
+            await Navigator.push<void>(context,
+                MaterialPageRoute(builder: (_) => StreakScreen(_history, store)));
+            if (mounted) setState(() {});
+          },
+          child: ExcludeSemantics(
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.local_fire_department_rounded, size: 26),
+              const SizedBox(width: 2),
+              Text('${status.length}', style: const TextStyle(
+                fontSize: 16, fontWeight: FontWeight.w900)),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
   List<(DateTime, int)> _classes(Schedule s) => [
     if (s.pin != 2027) ..._yearPlan(s, 2026),
@@ -168,7 +186,6 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                   color: Colors.white,backgroundColor: Colors.white30,minHeight:7,borderRadius:BorderRadius.circular(5))),
                   const SizedBox(width:12),Text('$count / ${refs.length} lessons',style:const TextStyle(color:Colors.white))]),
               ])),
-            _streak(),
             Row(children: [Expanded(child:_heading('Class schedule')),
               IconButton(tooltip:'Edit class schedule',onPressed:_settings,icon:const Icon(Icons.tune))]),
           ]);
@@ -389,9 +406,13 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                 ? IconButton(onPressed: _back, icon: const Icon(Icons.arrow_back_rounded))
                 : Icon(Icons.auto_stories_rounded, color: Theme.of(context).colorScheme.primary),
             titleSpacing: 0,
-            title: Text(reading ? 'Connections' : seminary ? 'Seminary' : 'Come, Follow Me',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: _ink)),
+            title: FittedBox(
+              fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+              child: Text(reading ? 'Connections' : seminary ? 'Seminary' : 'Come, Follow Me',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: _ink)),
+            ),
             actions: [
+              if (!reading) _streakAction(),
               if (!reading)
                 IconButton(tooltip: 'This week', onPressed: _reset,
                     icon: const Icon(Icons.today_rounded, color: _blue)),
@@ -487,7 +508,6 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
             ]),
           ]),
         ),
-        if (week == _week) _streak(),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(child: _heading('Daily study')),

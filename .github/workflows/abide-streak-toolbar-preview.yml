@@ -1,0 +1,27 @@
+name: Abide compact streak toolbar preview (no publish)
+on:
+  push:
+    branches: [rusty/abide-streak-toolbar-preview]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - name: Load dependencies
+        working-directory: flutter
+        run: flutter pub get
+      - name: Render real Study screen and exercise streak access
+        working-directory: flutter
+        run: flutter test --dart-define=CAPTURE=true test/streak_toolbar_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: abide-streak-toolbar-preview
+          path: flutter/captures/Study-Compact-Streak-Actual.png
+          if-no-files-found: error

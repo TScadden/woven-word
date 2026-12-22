@@ -111,7 +111,7 @@ class _StudySettingsState extends State<StudySettings> {
                 final days = s.days.contains('$i') ? s.days.replaceAll('$i', '') : '${s.days}$i';
                 if (days.isNotEmpty) save(p.setString('class.days', days));
               }, compact: true, hint: const ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][i-1])], 6),
-            note('Choose your class days and the lesson to start with. Adjust after breaks.'),
+            note('Follow the student lessons. Choose your class days and starting lesson to match your class. Adjust after breaks.'),
             const SizedBox(height: 12),
             bubble('Start · ${MaterialLocalizations.of(context).formatMediumDate(s.start)}', false, () async {
               final date = await showDatePicker(context: context, initialDate: s.start,

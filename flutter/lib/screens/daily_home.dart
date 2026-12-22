@@ -6,6 +6,7 @@ import '../data/scripture_text.dart';
 import '../data/user_data.dart';
 import 'daily_reader.dart';
 import 'notebook.dart';
+import 'mastery_screen.dart';
 import 'study_path.dart';
 import 'study_settings.dart';
 
@@ -150,6 +151,8 @@ class _DailyHomeState extends State<DailyHome> {
       StudyPath(key: ValueKey(user.activeProfileId), data: widget.data, texts: widget.texts,
           profileId: user.activeProfileId, read: _read),
       ScriptureShelf(data: widget.data, texts: widget.texts, read: _read, explore: _links),
+      MasteryScreen(key: ValueKey('mastery-${user.activeProfileId}'), data: widget.data,
+          texts: widget.texts, prefs: widget.prefs, profileId: user.activeProfileId),
       StudyNotebook(key: ValueKey('profile-${user.activeProfileId}'), bible: widget.data,
           store: widget.store, prefs: widget.prefs, onProfiles: _profiles),
     ]),
@@ -159,6 +162,7 @@ class _DailyHomeState extends State<DailyHome> {
       destinations: const [
         NavigationDestination(icon: Icon(Icons.route_rounded), label: 'Study'),
         NavigationDestination(icon: Icon(Icons.auto_stories_rounded), label: 'Scriptures'),
+        NavigationDestination(icon: Icon(Icons.school_rounded), label: 'Mastery'),
         NavigationDestination(icon: Icon(Icons.person_rounded), label: 'Profile'),
       ],
     ),

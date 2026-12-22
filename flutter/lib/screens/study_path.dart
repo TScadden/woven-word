@@ -24,11 +24,12 @@ const _blue = Color(0xff119ce5);
 const _border = Color(0xffe0e6ea);
 
 class StudyPath extends StatefulWidget {
-  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today, this.read, this.initialLink});
+  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today, this.read, this.initialLink, this.launchExternal});
 
   final String profileId;
   final Future<void> Function(int, int, int?)? read;
   final StudyVerse? initialLink;
+  final Future<bool> Function(Uri)? launchExternal;
 
   Future<void> open(BuildContext context, StudyVerse p, [int? last]) async {
     if (read == null) {
@@ -122,8 +123,9 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
           _heading(ref),
           if (address != null) ListTile(leading: const Icon(Icons.menu_book_rounded),
             title: const Text('Read chapter'), onTap: () => Navigator.pop(ctx,'read')),
-          ListTile(leading: const Icon(Icons.open_in_new_rounded), title: Text('Seminary manual · Lesson $n'),
-            onTap: () => _open(teacherManual(year))),
+          ListTile(leading: const Icon(Icons.open_in_new_rounded), title: Text('Student manual · Lesson $n'),
+            subtitle: const Text('Open official student lesson'),
+            onTap: () => _open(studentLessonUrl(year, n))),
           _button(done ? 'UNDO COMPLETION' : 'MARK COMPLETE', () => Navigator.pop(ctx,'mark'), const Color(0xff238349)),
         ]))));
     if (!mounted) return;
@@ -286,7 +288,10 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
 
   Future<void> _open(String url) async {
     try {
-      if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) return;
+      final uri = Uri.parse(url);
+      final opened = await (widget.launchExternal?.call(uri) ??
+          launchUrl(uri, mode: LaunchMode.externalApplication));
+      if (opened) return;
     } catch (_) {
       // Keep the address accessible when no browser is installed.
     }

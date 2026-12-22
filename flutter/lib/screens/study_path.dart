@@ -24,11 +24,12 @@ const _blue = Color(0xff119ce5);
 const _border = Color(0xffe0e6ea);
 
 class StudyPath extends StatefulWidget {
-  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today, this.read, this.initialLink});
+  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today, this.read, this.initialLink, this.launchExternal});
 
   final String profileId;
   final Future<void> Function(int, int, int?)? read;
   final StudyVerse? initialLink;
+  final Future<bool> Function(Uri)? launchExternal;
 
   Future<void> open(BuildContext context, StudyVerse p, [int? last]) async {
     if (read == null) {
@@ -287,7 +288,10 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
 
   Future<void> _open(String url) async {
     try {
-      if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) return;
+      final uri = Uri.parse(url);
+      final opened = await (widget.launchExternal?.call(uri) ??
+          launchUrl(uri, mode: LaunchMode.externalApplication));
+      if (opened) return;
     } catch (_) {
       // Keep the address accessible when no browser is installed.
     }

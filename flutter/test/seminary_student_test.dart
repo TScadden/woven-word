@@ -40,8 +40,10 @@ void main() {
         'class.summer': false,
       });
       final data = fakeReaderData();
+      final opened = <Uri>[];
       await tester.pumpWidget(MaterialApp(home: StudyPath(
         data: data, texts: fakeReaderTexts(data), profileId: 'student-$year', today: today,
+        launchExternal: (uri) async { opened.add(uri); return false; },
       )));
       await tester.pumpAndSettle();
       expect(find.text('Seminary'), findsOneWidget);
@@ -53,6 +55,7 @@ void main() {
       expect(find.text('Seminary manual · Lesson $n'), findsNothing);
       await tester.tap(find.text('Student manual · Lesson $n'));
       await tester.pumpAndSettle();
+      expect(opened, [Uri.parse(studentLessonUrl(year, n))]);
       expect(find.text('Open this address in your browser'), findsOneWidget);
       expect(find.text(studentLessonUrl(year, n)), findsOneWidget);
       await tester.tapAt(const Offset(10, 10));

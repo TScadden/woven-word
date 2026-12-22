@@ -56,43 +56,18 @@ class _StudyLaunchState extends State<StudyLaunch> {
 class StudySplash extends StatelessWidget {
   const StudySplash({super.key});
   @override
-  Widget build(BuildContext context) => const Scaffold(
-    backgroundColor: studyGreen,
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xff172748),
     body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      CustomPaint(size: Size.square(164), painter: _BookMark()),
-      Text('Abide', style: TextStyle(color: Colors.white,
+      Image.asset('assets/app_icon.png', width: 164, height: 164,
+          fit: BoxFit.contain, semanticLabel: 'Abide book'),
+      const Text('Abide', style: TextStyle(color: Colors.white,
           fontWeight: FontWeight.w900, fontSize: 29)),
-      SizedBox(height: 8),
-      Text('DAILY STUDY', style: TextStyle(color: Color(0xffffdf92),
+      const SizedBox(height: 8),
+      const Text('DAILY STUDY', style: TextStyle(color: Color(0xffffdf92),
           letterSpacing: 3, fontWeight: FontWeight.w800)),
     ])),
   );
-}
-
-class _BookMark extends CustomPainter {
-  const _BookMark();
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 108);
-    void draw(Path path, int color) => canvas.drawPath(path..close(), Paint()..color = Color(color));
-    draw(Path()..moveTo(54,22)..lineTo(57,31)..lineTo(66,34)..lineTo(57,37)
-        ..lineTo(54,46)..lineTo(51,37)..lineTo(42,34)..lineTo(51,31), 0xffffd162);
-    for (var side = 0; side < 2; side++) {
-      canvas.save();
-      if (side == 1) {
-        canvas.translate(108, 0);
-        canvas.scale(-1, 1);
-      }
-      draw(Path()..moveTo(27,45)..quadraticBezierTo(39,42,52,50)..lineTo(52,80)
-          ..quadraticBezierTo(40,73,27,75), 0xff86deb4);
-      draw(Path()..moveTo(24,49)..quadraticBezierTo(39,48,52,55)..lineTo(52,84)
-          ..quadraticBezierTo(39,77,24,78), 0xffffffff);
-      canvas.restore();
-    }
-    draw(Path()..moveTo(66,52)..lineTo(73,50)..lineTo(73,69)..lineTo(69,66)..lineTo(66,70), 0xffffc653);
-  }
-  @override
-  bool shouldRepaint(_BookMark oldDelegate) => false;
 }
 
 class DailyHome extends StatefulWidget {

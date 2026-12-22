@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/bible_data.dart';
 import '../data/come_follow_me.dart';
+import '../data/study_reflections.dart';
 import '../data/scripture_text.dart';
 
 import 'study_settings.dart';
@@ -602,16 +603,6 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     ),
   );
 
-  static const _tasks = [
-    'Read the introduction in the official lesson. What do you hope to learn this week?',
-    'What does this passage teach you about Jesus Christ?',
-    'Choose one phrase and explain it in your own words.',
-    'Follow a cross-reference. What does the second passage add?',
-    'Try one of the study ideas in the official lesson.',
-    'What could you do differently because of this lesson?',
-    'Review the official lesson. Choose a verse to share and prepare a thought or question for church.',
-  ];
-
   String _summary(int day, List<ReadingPart> parts) {
     if (day == 6) return 'Prepare for church';
     if (parts.isEmpty) {
@@ -624,6 +615,8 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   Future<void> _stop(int week, int i, List<ReadingPart> parts) async {
     final done = _slots.containsKey('$week/$i');
     final review = i == 6;
+    final reflection = studyReflection(widget.data, widget.texts, week, i, parts);
+    final insight = reflection.insight;
     final focus = parts.where((p) => p.chapter != null).firstOrNull;
     final result = await showModalBottomSheet<String>(
       context: context, isScrollControlled: true, useSafeArea: true,
@@ -649,7 +642,11 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
             Text('${i == 0 ? 'Start this week · ' : ''}${lessons[week].title}',
                 style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: _ink)),
             const SizedBox(height: 10),
-            Text(_tasks[i], style: TextStyle(fontSize: 16, height: 1.4, color: _ink)),
+            Text('Reflect · ${reflection.reference}',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800,
+                    color: Theme.of(sheet).colorScheme.primary)),
+            const SizedBox(height: 5),
+            Text(reflection.question, style: TextStyle(fontSize: 16, height: 1.4, color: _ink)),
             if (review) ...[
               const SizedBox(height: 12),
               Text('Discuss at church · ${dayLabel(week, 7)}',
@@ -676,6 +673,29 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
               TextButton(onPressed: () => Navigator.pop(sheet, 'links'),
                   child: const Text('Explore connections')),
             ],
+            if (insight != null) ...[
+              const SizedBox(height: 8),
+              Card(
+                margin: const EdgeInsets.symmetric(vertical: 6),
+                color: Theme.of(sheet).colorScheme.secondaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${insight.kind} · ${insight.reference}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 5),
+                    Text(insight.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 6),
+                    Text(insight.body, style: const TextStyle(fontSize: 15, height: 1.4)),
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(sheet, 'insight'),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                      label: Text(insight.sourceLabel),
+                    ),
+                  ]),
+                ),
+              ),
+            ],
             TextButton.icon(
               onPressed: () => Navigator.pop(sheet, 'lesson'),
               icon: const Icon(Icons.open_in_new_rounded),
@@ -693,6 +713,8 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
       await _stop(week - 1, 6, const []);
     } else if (result == 'lesson') {
       await _open(manualUrl(week));
+    } else if (result == 'insight' && insight != null) {
+      await _open(insight.sourceUrl);
     } else if (result == 'note') {
       await _writeNote(week);
       if (mounted) await _stop(week, i, parts);

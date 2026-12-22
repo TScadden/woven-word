@@ -73,7 +73,7 @@ class _ScriptureConnectionsBodyState extends State<ScriptureConnectionsBody> {
               Text(_edition(link.target), style: Theme.of(context).textTheme.labelLarge),
               const SizedBox(height: 12),
               Text(link.target.verses.isEmpty ? 'Verse text unavailable' : link.target.excerpt,
-                  style: const TextStyle(fontSize: 18, height: 1.45, fontFamily: 'Georgia')),
+                  style: const TextStyle(fontSize: 18, height: 1.45)),
               const SizedBox(height: 22),
               const Text('Why it connects', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
               const SizedBox(height: 6),

@@ -7,22 +7,25 @@ import '../data/tradition.dart';
 import '../data/user_data.dart';
 import '../widgets/verse_matches.dart';
 import 'notebook.dart';
+import 'historical_reader.dart';
 
 const _tints = [Color(0xffffdf88), Color(0xffb1e8a7), Color(0xffa9dcff),
     Color(0xffffbacc), Color(0xffd4baff)];
 
 class ScriptureShelf extends StatefulWidget {
-  const ScriptureShelf({super.key, required this.data, required this.texts, required this.read});
+  const ScriptureShelf({super.key, required this.data, required this.texts,
+    required this.read, this.explore});
   final BibleData data;
   final ScriptureText texts;
   final Future<void> Function(int, int, int?) read;
+  final void Function(int, int)? explore;
   @override
   State<ScriptureShelf> createState() => _ScriptureShelfState();
 }
 
 class _ScriptureShelfState extends State<ScriptureShelf> {
   String query = '';
-  bool old = false;
+  bool? old;
   final search = TextEditingController();
 
   @override
@@ -36,6 +39,102 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
     widget.read(ch, v, null);
   }
 
+  void _volume(bool isOld) => setState(() => old = isOld);
+
+  Widget _cover(String title, String caption, IconData icon,
+      Color top, Color bottom, VoidCallback tap) => Semantics(
+    button: true,
+    child: Material(
+      color: bottom,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: tap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 15),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                colors: [top, bottom]),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Colors.white24),
+            boxShadow: const [BoxShadow(color: Color(0x44000000), offset: Offset(0, 4))],
+          ),
+          child: Stack(children: [
+            Positioned(left: 0, top: 0, bottom: 0, width: 4,
+              child: DecoratedBox(decoration: BoxDecoration(color: Colors.white12,
+                borderRadius: BorderRadius.circular(5)))),
+            Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, color: const Color(0xffffdf88), size: 38),
+              const SizedBox(height: 8),
+              Text(title, textAlign: TextAlign.center, style: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18, height: 1.08)),
+              const SizedBox(height: 6),
+              Text(caption, textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xffd9eaff), fontSize: 12, fontWeight: FontWeight.w600)),
+            ])),
+            Positioned(left: 5, right: 0, bottom: 0, height: 3,
+              child: DecoratedBox(decoration: BoxDecoration(color: const Color(0xffe0d4ac),
+                borderRadius: BorderRadius.circular(4)))),
+          ]),
+        ),
+      ),
+    ),
+  );
+
+  Widget _shelf(BuildContext context) {
+    final data = widget.data;
+    final ot = data.books.take(39).length;
+    final nt = data.books.skip(39).length;
+    final theme = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Scripture library', style: theme.textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w900)),
+      const SizedBox(height: 12),
+      LayoutBuilder(builder: (context, _) {
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final height = 165.0 + (scale > 1 ? (scale - 1) * 120 : 0);
+        return GridView.count(
+          crossAxisCount: 2,
+          mainAxisExtent: height,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            _cover('Old Testament', '$ot books', Icons.history_edu_rounded,
+                const Color(0xff2855a5), const Color(0xff142c63), () => _volume(true)),
+            _cover('New Testament', '$nt books', Icons.auto_stories_rounded,
+                const Color(0xff166bb0), const Color(0xff103e72), () => _volume(false)),
+            _cover('Book of Mormon', '1920 edition', Icons.menu_book_rounded,
+                const Color(0xff12789b), const Color(0xff10445d), () =>
+                  Navigator.push<void>(context, MaterialPageRoute(builder: (_) => const HistoricalBomShelf()))),
+            _cover('Doctrine & Covenants', '1921 edition · scan', Icons.description_rounded,
+                const Color(0xff3159a9), const Color(0xff202f64), () =>
+                  Navigator.push<void>(context, MaterialPageRoute(builder: (_) => const HistoricalDcSource()))),
+          ],
+        );
+      }),
+      if (widget.explore != null) ...[
+        const SizedBox(height: 16),
+        Card(
+          color: theme.brightness == Brightness.dark ? const Color(0xff183950) : const Color(0xffe1efff),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            leading: const Icon(Icons.hub_rounded, size: 33, color: Color(0xff279ae5)),
+            title: const Text('Explore connections', style: TextStyle(fontWeight: FontWeight.w900)),
+            subtitle: const Text('Discover how verses connect'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              final ch = data.parseSearch('John 3');
+              if (ch != null) widget.explore!(ch, data.chapters[ch].v >= 16 ? 16 : 1);
+            },
+          ),
+        ),
+      ],
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
@@ -44,8 +143,17 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
     final books = query.isEmpty
         ? [for (var i = 0; i < data.books.length; i++) if ((i < 39) == old) i]
         : results.books;
+    final shelf = query.isEmpty && old == null;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(title: const Text('Scriptures')),
+      appBar: AppBar(
+        title: Text(old == null ? 'Scriptures' : old! ? 'Old Testament' : 'New Testament',
+            style: const TextStyle(fontWeight: FontWeight.w900)),
+        leading: old != null ? IconButton(
+          tooltip: 'Back to scripture library', icon: const Icon(Icons.arrow_back),
+          onPressed: () => setState(() { old = null; query = ''; search.clear(); }),
+        ) : null,
+      ),
       body: SafeArea(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 740),
         child: Column(children: [
@@ -55,6 +163,8 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
               controller: search,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
+                filled: true, fillColor: dark ? const Color(0xff183950) : const Color(0xffe1efff),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
                 prefixIcon: const Icon(Icons.search_rounded),
                 hintText: 'John 3:16 or a phrase',
                 suffixIcon: query.isEmpty ? null : IconButton(
@@ -74,37 +184,30 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
           ),
           Expanded(child: ListView(
             key: ValueKey((query, old)),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             children: [
-              if (query.isEmpty)
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Old Testament')),
-                    ButtonSegment(value: false, label: Text('New Testament')),
-                  ],
-                  selected: {old},
-                  onSelectionChanged: (choice) => setState(() => old = choice.first),
-                ),
-              if (address != null)
-                ListTile(title: Text(data.refName(address.$1, address.$2)),
-                    trailing: const Icon(Icons.arrow_forward), onTap: () => _open(address.$1, address.$2)),
-              for (final ch in results.chapters)
-                ListTile(title: Text(data.chapterName(ch)), onTap: () => _open(ch, 1)),
-              for (final i in books)
-                ExpansionTile(
-                  title: Text(data.books[i].name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  leading: Icon(Icons.menu_book_rounded, color: Theme.of(context).colorScheme.primary),
-                  children: [Wrap(spacing: 6, children: [
-                    for (var n = 1; n <= data.books[i].chapters; n++)
-                      ActionChip(label: Text('$n'), onPressed: () => _open(data.books[i].start + n - 1, 1)),
-                  ])],
-                ),
-              if (query.length >= 3 && !RegExp(r'[0-9:]').hasMatch(query))
-                VerseMatches(key: ValueKey(query), data: data, texts: widget.texts,
-                    translation: WwTranslation.kjv, tradition: WwTradition.none, query: query, open: _open)
-              else if (books.isEmpty && results.chapters.isEmpty && address == null)
-                const Text('Try a book, a valid reference or a longer phrase.'),
+              if (shelf) _shelf(context) else ...[
+                if (address != null)
+                  ListTile(title: Text(data.refName(address.$1, address.$2)),
+                      trailing: const Icon(Icons.arrow_forward), onTap: () => _open(address.$1, address.$2)),
+                for (final ch in results.chapters)
+                  ListTile(title: Text(data.chapterName(ch)), onTap: () => _open(ch, 1)),
+                for (final i in books)
+                  Card(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    child: ExpansionTile(
+                      title: Text(data.books[i].name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      leading: const Icon(Icons.menu_book_rounded, color: Color(0xff279ae5)),
+                      children: [Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: Wrap(spacing: 6, children: [
+                        for (var n = 1; n <= data.books[i].chapters; n++)
+                          ActionChip(label: Text('$n'), onPressed: () => _open(data.books[i].start + n - 1, 1)),
+                      ]))],
+                    )),
+                if (query.length >= 3 && !RegExp(r'[0-9:]').hasMatch(query))
+                  VerseMatches(key: ValueKey(query), data: data, texts: widget.texts,
+                      translation: WwTranslation.kjv, tradition: WwTradition.none, query: query, open: _open)
+                else if (books.isEmpty && results.chapters.isEmpty && address == null)
+                  const Text('Try a book, a valid reference or a longer phrase.'),
+              ],
             ],
           )),
         ]),

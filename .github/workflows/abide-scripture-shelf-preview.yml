@@ -1,0 +1,29 @@
+name: Abide real scripture library preview
+on:
+  push:
+    branches: [rusty/abide-scripture-library]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - working-directory: flutter
+        run: flutter pub get
+      - working-directory: flutter
+        run: flutter test --dart-define=CAPTURE=true test/scripture_shelf_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: abide-scripture-library-screens
+          path: flutter/captures/*.png
+          if-no-files-found: error
+      - working-directory: flutter
+        run: flutter analyze
+      - working-directory: flutter
+        run: flutter test

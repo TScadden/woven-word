@@ -149,7 +149,7 @@ class _DailyHomeState extends State<DailyHome> {
     body: IndexedStack(index: tab, children: [
       StudyPath(key: ValueKey(user.activeProfileId), data: widget.data, texts: widget.texts,
           profileId: user.activeProfileId, read: _read),
-      ScriptureShelf(data: widget.data, texts: widget.texts, read: _read),
+      ScriptureShelf(data: widget.data, texts: widget.texts, read: _read, explore: _links),
       StudyNotebook(key: ValueKey('profile-${user.activeProfileId}'), bible: widget.data,
           store: widget.store, prefs: widget.prefs, onProfiles: _profiles),
     ]),

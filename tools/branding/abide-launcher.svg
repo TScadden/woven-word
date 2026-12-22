@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">
+<defs>
+  <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#6caffb"/><stop offset="1" stop-color="#2865df"/>
+  </linearGradient>
+  <clipPath id="launcher"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath>
+</defs>
+<g clip-path="url(#launcher)">
+  <path fill="url(#blue)" d="M0 0H108V108H0Z"/>
+  <path fill="#2255c5" d="M0 75H108V108H0Z"/>
+  <path fill="url(#blue)" d="M0 0H108V64Q70 89 0 70Z"/>
+  <path d="M27 39Q28 26 41 26H51" fill="none" stroke="#a4d3ff" stroke-width="3" stroke-linecap="round" opacity=".56"/>
+  <path fill="#1e51bd" opacity=".65" d="M43 36H65Q72 36 72 43V74Q72 81 65 81H42Q34 81 34 73V44Q34 36 43 36Z"/>
+  <path fill="#a7c9e4" d="M42 62H69V72Q69 77 63 77H42Q35 77 35 70Q35 62 42 62Z"/>
+  <path fill="#e1edfb" d="M42 61H69V70Q69 74 64 74H42Q35 74 35 67Q35 61 42 61Z"/>
+  <path fill="#e9c996" d="M41 31H48V67H41Q35 67 35 72V38Q35 31 41 31Z"/>
+  <path fill="#fff7df" d="M42 31H64Q69 31 69 37V62Q69 67 64 67H42Z"/>
+  <path fill="none" stroke="#b0a185" stroke-width="1.9" stroke-linecap="round" d="M49 46H61M49 50H57"/>
+  <path fill="#56d5b6" d="M57 67H63V78L60 75L57 78Z"/>
+</g></svg>

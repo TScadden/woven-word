@@ -87,6 +87,8 @@ void main() {
     await openProfiles(tester);
     expect(find.text('Your tradition'), findsOneWidget);
     final semantics = tester.ensureSemantics();
+    await tester.scrollUntilVisible(find.text('Latter-day Saint'), 100);
+    await tester.pumpAndSettle();
     final node = tester.getSemantics(
       find.bySemanticsLabel('Latter-day Saint'),
     );

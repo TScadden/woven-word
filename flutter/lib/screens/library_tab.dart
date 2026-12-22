@@ -7,7 +7,9 @@ import '../data/confession_data.dart';
 import '../data/conference_data.dart';
 import '../data/deuterocanon.dart';
 import '../data/library_search.dart';
+import '../data/scripture_text.dart';
 import '../data/tradition.dart';
+import '../widgets/verse_matches.dart';
 import '../theme/ww_theme.dart';
 
 /// A live view of the General Conference layer's state for the
@@ -179,6 +181,9 @@ class LibraryRoot extends StatefulWidget {
     this.onOpenDeuteroBook,
     this.onOpenDeuteroChapter,
     this.onOpenTalk,
+    this.onVerse,
+    this.scriptures,
+    this.translation,
   });
 
   final Future<BibleData> dataFuture;
@@ -191,6 +196,11 @@ class LibraryRoot extends StatefulWidget {
 
   /// Pushes the conference browse (§4.2). The shell provides it.
   final VoidCallback? onOpenConference;
+  final void Function(int, int)? onVerse;
+  final ScriptureText? Function()? scriptures;
+  final WwTranslation Function()? translation;
+
+
 
   /// The tradition layer's live state (board run 9). Null
   /// (standalone pumps) renders the shipped root, exactly.
@@ -249,6 +259,7 @@ class LibraryRootState extends State<LibraryRoot> {
   }
 
   void focusSearch() {
+    scrollToTop();
     _searchFocus.requestFocus();
   }
 
@@ -314,6 +325,13 @@ class LibraryRootState extends State<LibraryRoot> {
       go();
     }
 
+    final address = verseAddress(data,
+        widget.traditionState?.tradition ?? WwTradition.none, _query);
+    if (address != null && widget.onVerse != null) {
+      _searchFocus.unfocus();
+      widget.onVerse!(address.$1, address.$2);
+      return;
+    }
     if (results.chapters.isNotEmpty) {
       land(() => widget.onOpenChapter(results.chapters.first));
       return;
@@ -349,6 +367,9 @@ class LibraryRootState extends State<LibraryRoot> {
                 future: widget.dataFuture,
                 builder: (context, snapshot) {
                   final data = snapshot.data;
+                  if (snapshot.hasError) {
+                    return const Center(child: Text('Library unavailable. Reopen the app to retry.'));
+                  }
                   if (data == null) {
                     return const Center(
                       child: Text(
@@ -399,7 +420,18 @@ class LibraryRootState extends State<LibraryRoot> {
         onChanged: (value) => setState(() => _query = value),
         onSubmitted: (_) => _jump(data),
         decoration: InputDecoration(
-          hintText: _conferenceOn
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _query.isEmpty ? null : IconButton(
+            tooltip: 'Clear search',
+            icon: const Icon(Icons.close),
+            onPressed: () {
+              _searchCtl.clear();
+              setState(() => _query = '');
+            },
+          ),
+          hintText: widget.onVerse != null
+              ? 'John 3:16 or a phrase'
+              : _conferenceOn
               ? 'Search books, chapters, talks…'
               : 'Search books and chapters…',
         ),
@@ -425,7 +457,26 @@ class LibraryRootState extends State<LibraryRoot> {
 
   Widget _resultsList(BibleData data) {
     final results = _results(data);
-    if (results.isEmpty) {
+    final tradition = widget.traditionState?.tradition ?? WwTradition.none;
+    final open = widget.onVerse;
+    final address = verseAddress(data, tradition, _query);
+    if (address != null && open != null) {
+      final (ch, v) = address;
+      final title = data.refName(ch, v);
+      return _searchRow(
+        title: title,
+        subtitle: '${data.verseConnections(ch, v).length} connections',
+        semanticsLabel: 'Read $title',
+        onTap: () {
+          _searchFocus.unfocus();
+          open(ch, v);
+        },
+      );
+    }
+    final phrase = _query.trim();
+    final searchText = open != null && phrase.length >= 3 &&
+        !RegExp(r'[:0-9]').hasMatch(phrase);
+    if (results.isEmpty && !searchText) {
       return const Text(
         'No match — try a book name and chapter, like John 3.',
         style: WwType.captionOnDark,
@@ -516,6 +567,35 @@ class LibraryRootState extends State<LibraryRoot> {
       );
     }
 
+    if (searchText) {
+      if (groups.isEmpty) {
+        groups.add(const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Books and chapters', style: WwType.controlLabel),
+            SizedBox(height: 4),
+            Text('No match — try a book name and chapter, like John 3.',
+                style: WwType.captionOnDark),
+          ],
+        ));
+      }
+      final texts = widget.scriptures?.call();
+      final translation = widget.translation?.call() ?? WwTranslation.kjv;
+      groups.add(texts == null
+          ? const Text('Verse search is unavailable until scripture text loads.')
+          : VerseMatches(
+              key: ValueKey((phrase, translation, tradition, texts, data)),
+              data: data,
+              texts: texts,
+              translation: translation,
+              tradition: tradition,
+              query: phrase,
+              open: (ch, v) {
+                _searchFocus.unfocus();
+                open(ch, v);
+              },
+            ));
+    }
     if (groups.isEmpty) {
       // Matches exist but no supplied navigation can open any
       // of them (a bare standalone pump): the honest line, not

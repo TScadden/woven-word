@@ -26,15 +26,15 @@ jobs:
         run: |
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/woven-word-release.jks"
           echo "WOVEN_KEYSTORE_PATH=$RUNNER_TEMP/woven-word-release.jks" >> "$GITHUB_ENV"
-      - name: Build release APK (split per ABI)
+      - name: Build release APK (arm64)
         working-directory: flutter
         env:
           WOVEN_KEY_ALIAS: ${{ secrets.WOVEN_KEY_ALIAS }}
           WOVEN_KEY_PASSWORD: ${{ secrets.WOVEN_KEY_PASSWORD }}
           WOVEN_STORE_PASSWORD: ${{ secrets.WOVEN_STORE_PASSWORD }}
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --target-platform android-arm64 --build-number="$((2026123620 + GITHUB_RUN_NUMBER))"
       - name: Stage arm64 APK
-        run: cp flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk woven-word-flutter.apk
+        run: cp flutter/build/app/outputs/flutter-apk/app-release.apk woven-word-flutter.apk
       - name: Print signer certificate
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)

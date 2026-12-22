@@ -22,6 +22,7 @@ import '../theme/ww_theme.dart';
 import 'all_highlights_screen.dart';
 import 'conference_screens.dart';
 import 'home_tab.dart';
+import 'study_path.dart';
 import 'library_tab.dart';
 import 'my_notes_screen.dart';
 import 'plan_detail_screen.dart';
@@ -735,7 +736,13 @@ class ShellController extends ChangeNotifier
               data: d,
               screen: activeScreen,
               host: this,
-              textsLoader: textsLoader,
+              onTranslationChanged: (value) {
+                if (_disposed) return;
+                translation = value;
+                notifyListeners();
+              },
+              textsLoader: () async =>
+                  _texts ?? await (textsLoader ?? ScriptureText.load)(),
             ),
           ),
         )
@@ -1177,6 +1184,8 @@ class ShellController extends ChangeNotifier
     await nav.push(
       WwPageRoute(
         builder: (_) => ProfilesScreen(
+          bible: data,
+          extraName: (book) => deuterocanonData?.byBookIndex(book)?.name,
           tradition: tradition,
           onTraditionChanged: setTradition,
           readerTheme: readerTheme,
@@ -1594,6 +1603,21 @@ class _WwShellState extends State<WwShell> {
       highlightsCount: highlightsCount,
       onOpenChapter: (ch) => _ctl.openChapter(ch),
       onResume: _ctl._resume,
+      onSearch: _ctl.jumpToReference,
+      onStudy: d == null || d.books.length < 66 ||
+              _ctl._texts == null || _ctl.tradition == WwTradition.jewish
+          ? null
+          : () async {
+              final verse = await Navigator.of(context).push<StudyVerse>(
+                MaterialPageRoute<StudyVerse>(
+                  builder: (_) => StudyPath(data: d, texts: _ctl._texts!,
+                      profileId: _ctl.userData.activeProfileId),
+                ),
+              );
+              if (mounted && verse != null) {
+                _ctl.openChapter(verse.$1, verse: verse.$2);
+              }
+            },
       onOpenProfiles: _ctl._openProfiles,
       onOpenMyNotes: _ctl._openMyNotes,
       onOpenVerseOfDay: (ch, v) => _ctl.openChapter(ch, verse: v),
@@ -1642,6 +1666,9 @@ class _WwShellState extends State<WwShell> {
       key: _ctl.libraryRootKey,
       dataFuture: _ctl.dataFuture,
       onTestament: _ctl._pushBookGrid,
+      onVerse: (ch, v) => _ctl.openChapter(ch, verse: v),
+      scriptures: () => _ctl._texts,
+      translation: () => _ctl.translation,
       onOpenChapter: (ch) => _ctl.openChapter(ch),
       conferenceState: _ctl,
       onOpenConference: _ctl.openConferenceBrowse,
@@ -1760,10 +1787,13 @@ class _WwShellState extends State<WwShell> {
                     Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        Icon(
-                          selected ? icon : iconOutlined,
-                          size: 22,
-                          color: color,
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: selected ? WwColors.surfaceHigh : Colors.transparent,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Icon(selected ? icon : iconOutlined, size: 22, color: color),
                         ),
                         if (badgeCount >= 2)
                           Positioned(

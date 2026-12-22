@@ -1,0 +1,68 @@
+name: Flutter pull request checks
+on:
+  pull_request:
+    paths: ['flutter/**', '.github/workflows/study-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - working-directory: flutter
+        run: flutter pub get
+      - working-directory: flutter
+        run: flutter test --dart-define=CAPTURE=true test/capture_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study-screens
+          path: flutter/captures/*.png
+          if-no-files-found: error
+      - working-directory: flutter
+        run: flutter analyze
+      - working-directory: flutter
+        if: success() || failure()
+        run: flutter test
+
+  android-preview:
+    if: github.head_ref == 'codex/connected-scripture-study' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - name: Build the original Android package
+        working-directory: flutter
+        run: |
+          sed -i 's/signingConfigs.getByName("debug")/null/' android/app/build.gradle.kts
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64 --build-number="$((2026123620 + GITHUB_RUN_NUMBER))"
+      - name: Sign with the stable Woven Word release key
+        env:
+          KS_B64: ${{ secrets.WOVEN_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.WOVEN_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.WOVEN_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.WOVEN_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$KS_B64"
+          key="$RUNNER_TEMP/play-upload.jks"
+          trap 'rm -f "$key"' EXIT
+          echo "$KS_B64" | base64 -d > "$key"
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/apksigner" sign --ks "$key" --ks-key-alias "$ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out Abide.apk flutter/build/app/outputs/flutter-apk/app-release.apk
+          "$TOOLS/apksigner" verify --print-certs Abide.apk
+          "$TOOLS/aapt" dump badging Abide.apk > /tmp/package.txt
+          grep -F "package: name='com.tscadden.woven_word'" /tmp/package.txt
+          grep -F "launchable-activity: name='com.tscadden.woven_word.MainActivity'" /tmp/package.txt
+          grep -F "application-label:'Abide'" /tmp/package.txt
+          sha256sum Abide.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android-update, path: Abide.apk, if-no-files-found: error }

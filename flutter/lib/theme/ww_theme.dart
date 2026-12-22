@@ -7,37 +7,32 @@ import 'package:flutter/material.dart';
 /// an explicit type scale, an 8dp grid with 16dp screen margins, 48dp
 /// touch targets, contrast computed from tokens against WCAG thresholds,
 /// a closed radius scale, and a fixed motion set with reduced-motion
-/// support. The values are Woven Word's house identity: black arc stage,
-/// cream reader paper, gold accents (measured from the web v1 CSS).
+/// support. The study palette pairs navy surfaces with warm paper.
 class WwColors {
   // Dark surfaces (elevation by step only, no shadows).
-  static const stage = Color(0xFF000000); // L0 — arc stage
-  static const nav = Color(0xFF0B0B10); // top bar
-  static const surface = Color(0xFF14141C); // L1 — sheets, strips
-  static const surfaceHigh = Color(0xFF1B1B24); // L2 — controls on dark
-  static const borderDark = Color(0xFF33333F);
-  static const borderDarkSoft = Color(0xFF2C2C36);
+  static const stage = Color(0xFF081520); // L0 — arc stage
+  static const nav = Color(0xFF0C1D2C); // top bar
+  static const surface = Color(0xFF12293B); // L1 — sheets, strips
+  static const surfaceHigh = Color(0xFF1B394C); // L2 — controls on dark
+  static const borderDark = Color(0xFF39586B);
+  static const borderDarkSoft = Color(0xFF284555);
 
   // Light surfaces (reader).
-  static const paper = Color(0xFFFFFDF8); // reader paper
-  static const ink = Color(0xFF1A1A1A); // text on paper
-  static const line = Color(0xFFE4DDCB); // hairlines on paper
-  static const mutedOnPaper = Color(0xFF7A7466); // 4.6:1 on paper
+  static const paper = Color(0xFFFFFEFA); // reader paper
+  static const ink = Color(0xFF182633); // text on paper
+  static const line = Color(0xFFDBDFDF); // hairlines on paper
+  static const mutedOnPaper = Color(0xFF596772);
 
   // Text on dark.
-  static const navInk = Color(0xFFF2EAD8); // primary text on dark
-  static const mutedOnDark = Color(0xFF9A947F); // 6.47:1 on nav · 5.63:1 on surfaceHigh — captions
-  static const hintOnDark = Color(0xFF8F8A76); // 6.06:1 on stage — hints
+  static const navInk = Color(0xFFF2F7FA); // primary text on dark
+  static const mutedOnDark = Color(0xFFB1C6D3);
+  static const hintOnDark = Color(0xFFA1BBCB);
 
-  // Gold.
-  // gold: fills, borders, large text, meaningful icons on paper ONLY —
-  // 3.20:1 on paper fails normal text (Petra token audit, board run 2).
-  static const gold = Color(0xFFB8860B);
-  // goldTextOnPaper: the only gold for small text on paper — 4.62:1.
-  static const goldTextOnPaper = Color(0xFF956D09);
-  // goldBright: dark surfaces only (1.89:1 on paper) — titles/selection.
-  static const goldBright = Color(0xFFE8B33C);
-  static const onGold = Color(0xFF161300); // text on a gold fill
+  // Keep legacy token names for callers. Teal ink on paper, sky on navy.
+  static const gold = Color(0xFF19788B);
+  static const goldTextOnPaper = Color(0xFF146579);
+  static const goldBright = Color(0xFF83D9E7);
+  static const onGold = Color(0xFF08252C);
 
   // Arc web (measured from the web canvas).
   static const barA = Color(0xFFC9C2AB);
@@ -357,10 +352,10 @@ class WwSpace {
 /// Closed radius scale (audit §6): 8 input · 10 row · 12 chip ·
 /// 16 sheet · pill.
 class WwRadius {
-  static const input = 8.0;
-  static const row = 10.0;
+  static const input = 18.0;
+  static const row = 16.0;
   static const chip = 12.0;
-  static const sheet = 16.0;
+  static const sheet = 24.0;
 }
 
 /// Motion (audit §8): the allowed set for this app. Push is a 300ms

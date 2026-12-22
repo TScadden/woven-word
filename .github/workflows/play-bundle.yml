@@ -1,0 +1,43 @@
+name: Build signed Play testing bundle
+on:
+  pull_request:
+    paths: ['.github/workflows/play-bundle.yml', 'flutter/lib/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'codex/connected-scripture-study' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - name: Build unsigned bundle
+        working-directory: flutter
+        run: |
+          sed -i 's/signingConfigs.getByName("debug")/null/' android/app/build.gradle.kts
+          flutter pub get
+          flutter build appbundle --release --build-number="$((2026123620 + GITHUB_RUN_NUMBER))"
+      - name: Sign only the testing bundle
+        env:
+          KS_B64: ${{ secrets.WOVEN_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.WOVEN_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.WOVEN_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.WOVEN_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$KS_B64"
+          key="$RUNNER_TEMP/play-upload.jks"
+          trap 'rm -f "$key"' EXIT
+          echo "$KS_B64" | base64 -d > "$key"
+          jarsigner -keystore "$key" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar Abide.aab flutter/build/app/outputs/bundle/release/app-release.aab "$ALIAS"
+          jarsigner -verify Abide.aab | grep 'jar verified'
+          sha256sum Abide.aab
+      - uses: actions/upload-artifact@v4
+        with: { name: play-testing-bundle, path: Abide.aab, if-no-files-found: error }

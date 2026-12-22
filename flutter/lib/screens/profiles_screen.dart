@@ -6,11 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/bible_data.dart';
 import '../data/plans.dart';
 import '../data/reader_theme.dart';
 import '../data/tradition.dart';
 import '../data/user_data.dart';
 import '../theme/ww_theme.dart';
+import 'notebook.dart';
 
 /// What each tradition selection adds, in the row's own words
 /// (board run 9): honest coverage copy, naming what the layer
@@ -59,6 +61,8 @@ const Map<WwReaderTheme, String> _readerThemeDescriptions = {
 class ProfilesScreen extends StatefulWidget {
   const ProfilesScreen({
     super.key,
+    this.bible,
+    this.extraName,
     this.pickBackupFile,
     this.shareBackup,
     this.tradition = WwTradition.none,
@@ -66,6 +70,9 @@ class ProfilesScreen extends StatefulWidget {
     this.readerTheme = WwReaderTheme.dark,
     this.onReaderThemeChanged,
   });
+
+  final BibleData? bible;
+  final String? Function(int)? extraName;
 
   /// Picks a backup file and returns its bytes; a null return is a
   /// cancelled pick. Defaults to the system file picker. Tests
@@ -134,9 +141,12 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     widget.onReaderThemeChanged?.call(value);
   }
 
+  SharedPreferences? _prefs;
+
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      _prefs = prefs;
       _store = await UserDataStore.load(prefs);
       _data = _store!.data;
       try {
@@ -235,6 +245,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     );
     if (confirmed != true || !mounted) return;
     setState(() => _data.deleteProfile(id));
+    final prefs = _prefs;
+    if (prefs != null && !_data.hasProfile(id)) {
+      for (final key in prefs.getKeys().where((k) =>
+          k.startsWith('cfm.') && k.endsWith('.$id')).toList()) {
+        await prefs.remove(key);
+      }
+    }
     _persist();
   }
 
@@ -559,6 +576,26 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
           style: WwType.captionOnDark,
         ),
         const SizedBox(height: 16),
+        if (widget.bible != null && _store != null && _prefs != null) ...[
+          Material(
+            color: WwColors.surfaceHigh,
+            borderRadius: BorderRadius.circular(18),
+            child: ListTile(
+              leading: const Icon(Icons.bookmarks_rounded, color: WwColors.goldBright),
+              title: const Text('Study notebook', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('${_data.profileName(active)} · Notes and highlights'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => StudyNotebook(bible: widget.bible!, store: _store!,
+                      prefs: _prefs!, extraName: widget.extraName),
+                ));
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
         for (final id in ids) ...[
           _profileRow(id, isActive: id == active, canDelete: ids.length > 1),
           const SizedBox(height: 8),

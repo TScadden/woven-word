@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'screens/intro_screen.dart';
-import 'theme/ww_theme.dart';
+import 'screens/daily_home.dart';
+
+
+import 'screens/study_settings.dart';
 
 void main() {
   runApp(const WovenWordApp());
@@ -12,11 +14,11 @@ class WovenWordApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Woven Word',
+    return ValueListenableBuilder<bool>(valueListenable: darkStudy, builder: (_, dark, child) => MaterialApp(
+      title: 'Abide',
       debugShowCheckedModeBanner: false,
-      theme: wwTheme(),
-      home: const IntroGate(),
-    );
+      theme: studyTheme(dark: dark),
+      home: const StudyLaunch(),
+    ));
   }
 }

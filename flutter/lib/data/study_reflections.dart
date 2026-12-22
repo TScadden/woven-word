@@ -261,7 +261,9 @@ StudyInsight? _insight(BibleData data, ScriptureText texts, List<ReadingPart> pa
         if (!_contains(part, data, b, c, v, v)) continue;
         final verses = texts.chapterVerses(WwTranslation.hebrew, data, ch);
         if (hv < 1 || hv > verses.length ||
-            !_consonants(verses[hv - 1]).contains(_consonants(word))) continue;
+            !_consonants(verses[hv - 1]).contains(_consonants(word))) {
+          continue;
+        }
         return StudyInsight('Hebrew word study', data.refName(ch, v),
             '$word · $transliteration', note, "Strong’s H$strongs",
             'https://biblehub.com/strongs/hebrew/$strongs.htm');

@@ -62,7 +62,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('MARK COMPLETE'));
       await tester.pumpAndSettle();
-      expect(find.text('1 / ${curriculum[year]!.length} lessons'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('cfm.days.v2.student-$year'), hasLength(1));
+      expect(prefs.getStringList('cfm.days.v2.student-$year')!.single,
+          startsWith('$year/$n:'));
+      await tester.ensureVisible(slot);
+      await tester.tap(slot);
+      await tester.pumpAndSettle();
+      expect(find.text('UNDO COMPLETION'), findsOneWidget);
     });
   }
 }

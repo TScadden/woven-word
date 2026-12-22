@@ -1,0 +1,49 @@
+name: Verify new Abide icon and build 102 (no publish)
+on:
+  push:
+    branches: [rusty/abide-icon-102]
+permissions:
+  contents: read
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/rusty/abide-icon-102'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - name: Build unsigned bundle
+        working-directory: flutter
+        run: |
+          sed -i 's/signingConfigs.getByName("debug")/null/' android/app/build.gradle.kts
+          flutter pub get
+          flutter analyze
+          flutter test test/system_back_test.dart test/backup_test.dart test/plans_data_test.dart test/abide_journey_test.dart
+          flutter test
+          flutter build appbundle --release --build-name=1.0.2 --build-number=102 --dart-define=PLAY_FREEZES=false
+      - name: Sign only the testing bundle
+        env:
+          KS_B64: ${{ secrets.WOVEN_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.WOVEN_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.WOVEN_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.WOVEN_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$KS_B64"
+          key="$RUNNER_TEMP/play-upload.jks"
+          trap 'rm -f "$key"' EXIT
+          echo "$KS_B64" | base64 -d > "$key"
+          jarsigner -keystore "$key" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar Abide.aab flutter/build/app/outputs/bundle/release/app-release.aab "$ALIAS"
+          jarsigner -verify Abide.aab | grep 'jar verified'
+          keytool -printcert -jarfile Abide.aab | grep -F '05:D5:A4:5C:F5:2F:D1:41:A5:4E:2E:CF:D0:04:72:A5:68:C9:C0:BD:FF:D0:45:8E:44:BA:52:BF:E4:B5:BE:11'
+          unzip -p Abide.aab base/root/billing.properties | grep -Ex 'billing_client=(8|9)\.[0-9]+\.[0-9]+'
+          unzip -p Abide.aab base/assets/flutter_assets/assets/app_icon.png | sha256sum | grep -F b02764c9525313a9d2f5fe9b6caf5e3a1e6bdda7924b2312536492a2b788335f
+          unzip -Z1 Abide.aab | grep -F 'abide_book.png'
+          sha256sum Abide.aab
+      - uses: actions/upload-artifact@v4
+        with: { name: abide-play-testing-102, path: Abide.aab, if-no-files-found: error }

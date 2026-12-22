@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/seminary.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 final darkStudy = ValueNotifier(true);
 
@@ -135,6 +136,17 @@ class _StudySettingsState extends State<StudySettings> {
               icon: s.summer ? Icons.check_circle_rounded : Icons.circle_outlined, accent: green),
             if (s.plan.isEmpty) note('Choose an earlier date or another weekday.'),
           ],
+          const SizedBox(height: 18),
+          bubble('Privacy policy', false, () async {
+            const url = 'https://abide-study-privacy.piledecho64.chatgpt.site';
+            try {
+              if (await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication)) return;
+            } catch (_) {}
+            if (!context.mounted) return;
+            await showDialog<void>(context:context,builder:(ctx) => AlertDialog(
+              title: const Text('Abide privacy policy'),content:const SelectableText(url),
+              actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close'))]));
+          }, icon: Icons.privacy_tip_outlined),
         ]),
       ))),
     );

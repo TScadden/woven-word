@@ -1,7 +1,7 @@
 name: Build signed Play testing bundle
 on:
   pull_request:
-    paths: ['.github/workflows/play-bundle.yml']
+    paths: ['.github/workflows/play-bundle.yml', 'flutter/lib/**']
   workflow_dispatch:
 permissions:
   contents: read

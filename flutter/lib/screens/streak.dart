@@ -118,29 +118,78 @@ class StreakScreen extends StatelessWidget {
     final now = studyDay(DateTime.now());
     final s = Streak(days, now, store.credits);
     final next = 30 - s.length % 30;
-    final theme = Theme.of(context);
-    return Scaffold(appBar: AppBar(title: const Text('Your streak')),
-      body: ListView(padding: const EdgeInsets.all(20), children: [
-        const Icon(Icons.local_fire_department_rounded, size: 72, color: Colors.orange),
-        Text('${s.length}-day streak', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 20),
-        Card(child: ListTile(leading: const Icon(Icons.ac_unit, color: Colors.lightBlue),
-          title: Text('${s.available} freezes available'), subtitle: Text('${s.earned} earned · ${s.frozen.length} used'))),
-        const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text(
-          'A freeze automatically protects one missed day. It keeps your streak alive without adding a study day. Earn one every 30 days of streak growth.')),
-        LinearProgressIndicator(value: (30-next)/30, minHeight: 8, borderRadius: BorderRadius.circular(8)),
-        const SizedBox(height: 12),
-        Text('Next freeze in $next study ${next == 1 ? "day" : "days"}', style: theme.textTheme.titleMedium),
-        for (final n in [next, next+30, next+60])
-          ListTile(leading: Icon(n == next ? Icons.ac_unit : Icons.circle_outlined),
-            title: Text('Day ${s.length+n}'), trailing: const Text('+1 freeze'),
-            subtitle: Text('On track for ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch((now+n-(days.contains(now) ? 0 : 1))*86400000,isUtc:true))}')),
-        FilledButton.icon(onPressed: store.product == null || store.busy ? null : store.buy,
-          icon: const Icon(Icons.ac_unit), label: Text('Buy 1 freeze · ${store.product?.price ?? r"$1.99"}')),
-        Text(store.status, textAlign: TextAlign.center),
-        for (final d in s.frozen.reversed.take(10))
-          ListTile(leading: const Icon(Icons.ac_unit), title: const Text('Streak protected'),
-            subtitle: Text(MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(d*86400000,isUtc:true)))),
-      ]));
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const blue = Color(0xff119ce5);
+    const orange = Color(0xffff9127);
+    final surface = dark ? const Color(0xff233643) : Colors.white;
+    final edge = dark ? const Color(0xff354c5c) : const Color(0xffdce5eb);
+    String date(int day) => MaterialLocalizations.of(context).formatMediumDate(
+      DateTime.fromMillisecondsSinceEpoch(day * 86400000, isUtc:true));
+    Widget panel(Widget child, {Color? color}) => Container(
+      margin: const EdgeInsets.only(bottom: 17),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: color ?? surface, borderRadius: BorderRadius.circular(23),
+        border: Border.all(color: color ?? edge,width:2),
+        boxShadow: [BoxShadow(color: color == null ? edge : Color.lerp(color, Colors.black,.25)!,
+          offset: const Offset(0,5))]),child:child);
+    Widget badge(IconData icon, Color color, double size) => Container(
+      width:size,height:size,decoration:BoxDecoration(shape:BoxShape.circle,color:color,
+        border:Border.all(color:Colors.white,width:3),
+        boxShadow:[BoxShadow(color:Color.lerp(color,Colors.black,.28)!,offset:const Offset(0,4))]),
+      child:Icon(icon,size:size*.61,color:Colors.white));
+    const bold = TextStyle(fontSize:18,fontWeight:FontWeight.w900);
+    return Scaffold(appBar: AppBar(title: const Text('Your streak',style:TextStyle(fontWeight:FontWeight.w900))),
+      body: SafeArea(child: Center(child: ConstrainedBox(constraints:const BoxConstraints(maxWidth:540),
+        child:ListView(padding: const EdgeInsets.fromLTRB(18,10,18,30), children: [
+          panel(Column(children:[
+            Row(children:[badge(Icons.local_fire_department_rounded,orange,68),
+              const SizedBox(width:16),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text('${s.length}-day streak',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:25)),
+                Text(days.contains(now) ? 'Today complete' : 'Complete a lesson today'),
+              ]))]),
+            const SizedBox(height:18),
+            Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+              for(var d=now-6;d<=now;d++) Column(children:[
+                Text('SMTWTFS'[DateTime.fromMillisecondsSinceEpoch(d*86400000,isUtc:true).weekday%7],
+                  style:const TextStyle(fontWeight:FontWeight.w900)),
+                const SizedBox(height:6),
+                CircleAvatar(radius:16,backgroundColor:days.contains(d)?const Color(0xff53b920):
+                    s.frozen.contains(d)?blue:d==now?orange:edge,
+                  child:Icon(days.contains(d)?Icons.check_rounded:s.frozen.contains(d)?Icons.ac_unit:
+                    d==now?Icons.local_fire_department_rounded:Icons.remove_rounded,size:19,color:Colors.white)),
+              ]),
+            ]),
+          ])),
+          panel(Row(children:[badge(Icons.ac_unit,blue,50),const SizedBox(width:14),
+            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text('${s.available} freezes available',style:bold.copyWith(color:Colors.white)),
+              Text('${s.earned} earned · ${s.frozen.length} used',style:const TextStyle(color:Colors.white)),
+            ]))]),color:const Color(0xff0879b6)),
+          panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('Next freeze in $next study ${next==1?"day":"days"}',style:bold),
+            const SizedBox(height:12),
+            LinearProgressIndicator(value:(30-next)/30,color:blue,backgroundColor:edge,
+              minHeight:13,borderRadius:BorderRadius.circular(16)),
+            for(final n in [next,next+30,next+60])
+              Padding(padding:const EdgeInsets.only(top:17),child:Row(children:[
+                badge(Icons.ac_unit,n==next?blue:const Color(0xff8299af),40),
+                const SizedBox(width:14),
+                Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                  Text('Day ${s.length+n}',style:bold),
+                  Text(date(now+n-(days.contains(now)?0:1))),
+                ])),
+                const Text('+1 freeze',style:TextStyle(color:blue,fontWeight:FontWeight.w900)),
+              ])),
+          ])),
+          const Text('Earn one freeze every 30 study days in a streak. A freeze automatically covers one missed day without increasing your streak.'),
+          if (store.product != null) ...[
+            const SizedBox(height:14),
+            FilledButton.icon(onPressed:store.busy?null:store.buy,icon:const Icon(Icons.ac_unit),
+              label:Text('Buy 1 freeze · ${store.product!.price}')),
+            Text(store.status,textAlign:TextAlign.center),
+          ],
+          for(final d in s.frozen.reversed.take(10))
+            ListTile(leading:const Icon(Icons.ac_unit),title:const Text('Streak protected'),subtitle:Text(date(d))),
+        ])))));
   });
 }

@@ -14,11 +14,12 @@ const _tints = [Color(0xffffdf88), Color(0xffb1e8a7), Color(0xffa9dcff),
 
 class ScriptureShelf extends StatefulWidget {
   const ScriptureShelf({super.key, required this.data, required this.texts,
-    required this.read, this.explore});
+    required this.read, this.explore, this.preview});
   final BibleData data;
   final ScriptureText texts;
   final Future<void> Function(int, int, int?) read;
   final void Function(int, int)? explore;
+  final String? preview;
   @override
   State<ScriptureShelf> createState() => _ScriptureShelfState();
 }
@@ -81,11 +82,108 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
     ),
   );
 
+  Widget _designPreview(BuildContext context, String design) {
+    final volumes = <(String, String, String, IconData, Color, Color, VoidCallback)>[
+      ('Old Testament', '39 books', 'KJV', Icons.history_edu_rounded,
+        const Color(0xff4969c7), const Color(0xff253879), () => _volume(true)),
+      ('New Testament', '27 books', 'KJV', Icons.auto_stories_rounded,
+        const Color(0xff388cdb), const Color(0xff164b86), () => _volume(false)),
+      ('Book of Mormon', '15 books', '1920 edition', Icons.menu_book_rounded,
+        const Color(0xff269fba), const Color(0xff126079), () => Navigator.push<void>(context,
+          MaterialPageRoute(builder: (_) => const HistoricalBomShelf()))),
+      ('Doctrine & Covenants', '136 sections', '1921 facsimile', Icons.description_rounded,
+        const Color(0xff5973c4), const Color(0xff37477e), () => Navigator.push<void>(context,
+          MaterialPageRoute(builder: (_) => const HistoricalDcSource()))),
+    ];
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final panel = dark ? const Color(0xff1b2f3e) : const Color(0xffe1efff);
+    const cream = Color(0xffffdf88);
+    Widget section(String title) => Padding(padding: const EdgeInsets.only(bottom: 12),
+      child: Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)));
+    Widget spinedBook((String, String, String, IconData, Color, Color, VoidCallback) v, {bool compact = false}) {
+      final radius = BorderRadius.circular(compact ? 15 : 21);
+      return Semantics(button: true, label: v.$1, child: Material(
+        color: v.$6, borderRadius: radius, clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: v.$7, child: Container(
+          decoration: BoxDecoration(borderRadius: radius, gradient: LinearGradient(
+            colors: [v.$5, v.$6], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+          padding: EdgeInsets.fromLTRB(compact ? 10 : 16, 13, compact ? 8 : 12, 13),
+          child: Stack(children: [
+            Positioned(left: 0, top: 1, bottom: 5, width: 5,
+              child: DecoratedBox(decoration: BoxDecoration(color: Colors.black26,
+                borderRadius: BorderRadius.circular(4)))),
+            Positioned(left: 8, right: 0, bottom: 1, height: 5,
+              child: DecoratedBox(decoration: BoxDecoration(color: cream,
+                borderRadius: BorderRadius.circular(3)))),
+            Positioned(left: 9, right: 0, top: 1, bottom: 14,
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(v.$4, color: cream, size: compact ? 30 : 43),
+                const SizedBox(height: 10),
+                Container(width: compact ? 26 : 48, height: 2, color: cream.withValues(alpha: .7)),
+                const SizedBox(height: 9),
+                Text(v.$1, textAlign: TextAlign.center, style: TextStyle(color: Colors.white,
+                  fontSize: compact ? 13 : 19, height: 1.13, fontWeight: FontWeight.w900)),
+                if (!compact) ...[const SizedBox(height: 7), Text(v.$3,
+                  textAlign: TextAlign.center, style: const TextStyle(color: Color(0xffe2ebff),
+                    fontSize: 12, fontWeight: FontWeight.w600))],
+              ])),
+          ]),
+        )),
+      ));
+    }
+    Widget gallery({required bool compact}) => LayoutBuilder(builder: (context, box) {
+      final columns = compact && box.maxWidth > 340 ? 3 : 2;
+      return GridView.count(crossAxisCount: columns, mainAxisSpacing: 14,
+        crossAxisSpacing: 12, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+        mainAxisExtent: compact ? 186 : 222,
+        children: [for (final v in volumes) Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [Expanded(child: spinedBook(v, compact: compact)), const SizedBox(height: 7),
+            Text(compact ? v.$3 : v.$2, textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: dark ? const Color(0xffb9cad7) : const Color(0xff416078),
+                fontWeight: FontWeight.w700))])]);
+    });
+    Widget row((String, String, String, IconData, Color, Color, VoidCallback) v) => Padding(
+      padding: const EdgeInsets.only(bottom: 12), child: Material(color: panel,
+        borderRadius: BorderRadius.circular(23), child: InkWell(borderRadius: BorderRadius.circular(23),
+          onTap: v.$7, child: Padding(padding: const EdgeInsets.all(11), child: Row(children: [
+            Container(width: 59, height: 67, decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [v.$5, v.$6], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white24),
+              boxShadow: const [BoxShadow(color: Color(0x44000000), offset: Offset(0, 3))]),
+              child: Icon(v.$4, color: cream, size: 32)),
+            const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(v.$1, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 5), Text('${v.$2}  ·  ${v.$3}', style: TextStyle(fontSize: 12,
+                    color: dark ? const Color(0xffbdcbd8) : const Color(0xff416078), fontWeight: FontWeight.w600))])),
+            const Icon(Icons.chevron_right_rounded, color: Color(0xff69b7f4)),
+          ])))));
+    Widget connections() => Material(color: panel, borderRadius: BorderRadius.circular(23),
+      child: InkWell(borderRadius: BorderRadius.circular(23), onTap: () {
+        final ch = widget.data.parseSearch('John 3');
+        if (ch != null) widget.explore?.call(ch, 16);
+      }, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), child: Row(children: [
+        Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xff267abc),
+          borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.hub_rounded, color: Colors.white, size: 27)),
+        const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+          children: [Text('Explore connections', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            SizedBox(height: 3), Text('Discover how verses connect', style: TextStyle(fontSize: 12))])),
+        const Icon(Icons.chevron_right_rounded, color: Color(0xff69b7f4)),
+      ]))));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      section('Scripture library'),
+      if (design == 'bookshelf') gallery(compact: false)
+      else if (design == 'compact') gallery(compact: true)
+      else ...[for (final v in volumes) row(v)],
+      const SizedBox(height: 18), section('Study tools'), connections(),
+    ]);
+  }
+
   Widget _shelf(BuildContext context) {
     final data = widget.data;
     final ot = data.books.take(39).length;
     final nt = data.books.skip(39).length;
     final theme = Theme.of(context);
+    if (widget.preview != null) return _designPreview(context, widget.preview!);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('Scripture library', style: theme.textTheme.titleLarge?.copyWith(
         fontWeight: FontWeight.w900)),

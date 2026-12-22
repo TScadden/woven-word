@@ -71,11 +71,12 @@ class StudySplash extends StatelessWidget {
 }
 
 class DailyHome extends StatefulWidget {
-  const DailyHome({super.key, required this.data, required this.texts, required this.store, required this.prefs});
+  const DailyHome({super.key, required this.data, required this.texts, required this.store, required this.prefs, this.shelfPreview});
   final BibleData data;
   final ScriptureText texts;
   final UserDataStore store;
   final SharedPreferences prefs;
+  final String? shelfPreview;
 
   @override
   State<DailyHome> createState() => _DailyHomeState();
@@ -149,7 +150,7 @@ class _DailyHomeState extends State<DailyHome> {
     body: IndexedStack(index: tab, children: [
       StudyPath(key: ValueKey(user.activeProfileId), data: widget.data, texts: widget.texts,
           profileId: user.activeProfileId, read: _read),
-      ScriptureShelf(data: widget.data, texts: widget.texts, read: _read, explore: _links),
+      ScriptureShelf(data: widget.data, texts: widget.texts, read: _read, explore: _links, preview: widget.shelfPreview),
       StudyNotebook(key: ValueKey('profile-${user.activeProfileId}'), bible: widget.data,
           store: widget.store, prefs: widget.prefs, onProfiles: _profiles),
     ]),

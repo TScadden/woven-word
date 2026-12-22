@@ -122,8 +122,9 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
           _heading(ref),
           if (address != null) ListTile(leading: const Icon(Icons.menu_book_rounded),
             title: const Text('Read chapter'), onTap: () => Navigator.pop(ctx,'read')),
-          ListTile(leading: const Icon(Icons.open_in_new_rounded), title: Text('Seminary manual · Lesson $n'),
-            onTap: () => _open(teacherManual(year))),
+          ListTile(leading: const Icon(Icons.open_in_new_rounded), title: Text('Student manual · Lesson $n'),
+            subtitle: const Text('Open official student lesson'),
+            onTap: () => _open(studentLessonUrl(year, n))),
           _button(done ? 'UNDO COMPLETION' : 'MARK COMPLETE', () => Navigator.pop(ctx,'mark'), const Color(0xff238349)),
         ]))));
     if (!mounted) return;

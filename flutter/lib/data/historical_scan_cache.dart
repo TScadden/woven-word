@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
@@ -19,7 +18,7 @@ class HistoricalScanCache {
   static const maxCachedArchives = 3;
 
   final HistoricalScanLoader _loader;
-  final _cache = LinkedHashMap<int, Map<int, Uint8List>>();
+  final _cache = <int, Map<int, Uint8List>>{};
   _ScanRequest? _active;
   _ScanRequest? _queued;
   bool _disposed = false;

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -159,7 +160,7 @@ class HistoricalDcSource extends StatefulWidget {
 
 class _HistoricalDcSourceState extends State<HistoricalDcSource> {
   late Future<List<int>> _index = _loadDcIndex();
-  late Future<HistoricalDcCorpus> _corpus = HistoricalDcCorpus.load();
+  late final Future<HistoricalDcCorpus> _corpus = HistoricalDcCorpus.load();
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -282,7 +283,7 @@ class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
     child: SelectionArea(child: ListView.builder(
       key: ValueKey('historical-dc-text-$section'),
       controller: _textScroll,
-      cacheExtent: 700,
+      scrollCacheExtent: const ScrollCacheExtent.pixels(700),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       itemCount: reading.paragraphs.length + 1,
       itemBuilder: (context, index) {

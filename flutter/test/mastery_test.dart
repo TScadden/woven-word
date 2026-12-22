@@ -297,6 +297,13 @@ void main() {
       'Flashcard front');
     expect(cosine(), closeTo(1, 0.001));
     expect(perspective(), greaterThan(0));
+    // Walk the exported semantics tree, rather than matching a render object's
+    // cached semantics annotation after ExcludeSemantics detached it.
+    var semanticsRoot = tester.getSemantics(find.byKey(tapKey));
+    while (semanticsRoot.parent != null) {
+      semanticsRoot = semanticsRoot.parent!;
+    }
+    expect(semanticsRoot.toStringDeep(), contains('Flashcard front'));
 
     // Tap the card itself and observe two sides of the edge-on point.
     await tester.tap(find.byKey(tapKey));
@@ -306,7 +313,14 @@ void main() {
     expect(find.text(long.topic), findsOneWidget);
     expect(find.text(long.reference), findsNothing);
     expect(find.text('I know it'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('Flashcard (front|back)')), findsNothing);
+    final exclusion = tester.widget<ExcludeSemantics>(find.ancestor(
+      of: find.byKey(tapKey), matching: find.byType(ExcludeSemantics)).first);
+    expect(exclusion.excluding, isTrue);
+    final movingFace = tester.widget<Semantics>(find.byKey(tapKey)).properties;
+    expect(movingFace.label, isNull);
+    expect(movingFace.onTap, isNull);
+    expect(semanticsRoot.toStringDeep(), isNot(contains('Flashcard front')));
+    expect(semanticsRoot.toStringDeep(), isNot(contains('Flashcard back')));
     await tester.pump(const Duration(milliseconds: 80));
     expect(cosine().abs(), lessThan(0.15));
     await tester.pump(const Duration(milliseconds: 80));
@@ -319,6 +333,7 @@ void main() {
     expect(cosine(), closeTo(1, 0.001));
     expect(tester.widget<Semantics>(find.byKey(tapKey)).properties.label,
       'Flashcard back');
+    expect(semanticsRoot.toStringDeep(), contains('Flashcard back'));
     expect(find.text('I know it'), findsOneWidget);
     expect(find.text('Flip back'), findsOneWidget);
     expect(grades, isEmpty);

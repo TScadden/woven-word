@@ -2640,7 +2640,6 @@ class ReaderScreenState extends State<ReaderScreen>
     final ch = _toolbarChapter!;
     final v = _toolbarVerse!;
     final pos = _toolbarPos ?? const Offset(16, 64);
-    final keyboard = MediaQuery.of(context).viewInsets.bottom;
     final width = math.min(MediaQuery.sizeOf(context).width - 32, 400.0);
     final Widget card = Container(
       key: _cardKey,
@@ -2655,8 +2654,20 @@ class ReaderScreenState extends State<ReaderScreen>
           ? _noteEditorView(data, ch, v)
           : _toolbarActionsView(data, ch, v),
     );
-    if (_toolbarEditing && keyboard > 0) {
-      return Positioned(left: pos.dx, bottom: keyboard + 8, child: card);
+    if (_toolbarEditing) {
+      // The editor is taller than the action card. Keep it within the
+      // actual reader viewport (already resized by Scaffold for the IME),
+      // rather than reusing the measured action-card position.
+      return Positioned(
+        left: pos.dx,
+        top: 8,
+        bottom: 8,
+        width: width,
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: SingleChildScrollView(child: card),
+        ),
+      );
     }
     return Positioned(left: pos.dx, top: pos.dy, child: card);
   }

@@ -218,6 +218,9 @@ void main() {
     await tester.tap(find.text('Edit note'));
     await tester.pump();
     await tester.enterText(find.byType(TextField), 'Family updated');
+    // A taller note editor must not inherit the action card's position
+    // and place Save behind the shell navigation dock.
+    expect(find.text('Save').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Save'));
     await tester.pump();
     final prefs = await SharedPreferences.getInstance();

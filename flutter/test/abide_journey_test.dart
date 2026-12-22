@@ -30,14 +30,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'John 3:1');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('John 3:1'));
+    await tester.tap(find.widgetWithText(ListTile, 'John 3:1'));
     await tester.pumpAndSettle();
     expect(find.byType(DailyReader), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '1'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Verse note'));
     await tester.tap(find.text('Verse note'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), 'A private study note');
+    await tester.ensureVisible(find.text('Save note'));
+    expect(find.text('Save note').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Save note'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Verse 1 notes'), findsOneWidget);

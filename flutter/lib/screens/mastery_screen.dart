@@ -288,7 +288,8 @@ class _MasterySessionState extends State<MasterySession> {
       disabledBackgroundColor: disabledFace ?? face,
       minimumSize: const Size(48, 54),
       padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
-      textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+        fontWeight: FontWeight.w800, fontSize: 16),
       side: BorderSide(color: Colors.white.withValues(alpha: .12), width: 1.5),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     );

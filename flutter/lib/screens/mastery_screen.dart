@@ -46,7 +46,7 @@ class _MasteryScreenState extends State<MasteryScreen> {
   MasteryCourse course = DateTime.now().year == 2027
       ? MasteryCourse.newTestament : MasteryCourse.old;
   Set<String> known = {};
-  String get storageKey => 'mastery.known.' + Uri.encodeComponent(widget.profileId);
+  String get storageKey => 'mastery.known.${Uri.encodeComponent(widget.profileId)}';
   List<MasteryPassage> get deck =>
       masteryPassages.where((p) => p.course == course).toList();
   int get count => deck.where((p) => known.contains(p.id)).length;

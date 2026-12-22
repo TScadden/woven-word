@@ -17,7 +17,7 @@ class MasteryPassage {
   final MasteryCourse course;
   final String reference;
   final String topic;
-  String get id => course.name + ':' + reference;
+  String get id => '${course.name}:$reference';
 }
 
 // References checked against the 2023 Doctrinal Mastery Core Document,

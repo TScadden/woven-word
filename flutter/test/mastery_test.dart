@@ -93,7 +93,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('1 / 24'), findsOneWidget);
-    expect(prefs.getStringList('mastery.known.' + Uri.encodeComponent(store.data.activeProfileId)),
+    expect(prefs.getStringList('mastery.known.${Uri.encodeComponent(store.data.activeProfileId)}'),
       contains('newTestament:Matthew 5:14–16'));
 
     await tapText('Quiz');

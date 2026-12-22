@@ -248,7 +248,11 @@ class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
           return InteractiveViewer(
             key: ValueKey(page), maxScale: 5,
             child: Center(child: Image.memory(snap.data!, fit: BoxFit.contain,
-              semanticLabel: 'Historical printed page ${page - 16}')),
+              semanticLabel: 'Historical printed page ${page - 16}',
+              frameBuilder: (context, child, frame, synchronous) =>
+                  synchronous || frame != null ? child : const Center(child: CircularProgressIndicator()),
+              errorBuilder: (context, error, stack) => Center(child: FilledButton(
+                onPressed: () => _move(page), child: const Text('Retry loading page'))))),
           );
         },
       )),

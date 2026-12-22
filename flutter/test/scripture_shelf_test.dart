@@ -117,6 +117,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HistoricalDcPageReader), findsOneWidget);
     expect(find.byType(Image), findsWidgets);
+    final imageFinder = find.byType(Image).last;
+    final pageImage = tester.widget<Image>(imageFinder);
+    final imageContext = tester.element(imageFinder);
+    await tester.runAsync(() async {
+      await precacheImage(pageImage.image, imageContext);
+    });
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<RawImage>(find.byType(RawImage)).any((raw) => raw.image != null), isTrue);
     await capture('Doctrine-and-Covenants-Actual');
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();

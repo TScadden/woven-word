@@ -90,11 +90,37 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
       Text('Scripture library', style: theme.textTheme.titleLarge?.copyWith(
         fontWeight: FontWeight.w900)),
       const SizedBox(height: 12),
-      LayoutBuilder(builder: (context, _) {
-        final scale = MediaQuery.textScalerOf(context).scale(1);
-        final height = 165.0 + (scale > 1 ? (scale - 1) * 120 : 0);
+      LayoutBuilder(builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final columns = constraints.maxWidth < 316 || scaler.scale(1) > 1.5 ? 1 : 2;
+        final cardWidth = (constraints.maxWidth - (columns - 1) * 12) / columns;
+        // The cover's icon, gaps, borders, and padding take 91 logical
+        // pixels. Measure the full title/caption in the actual font,
+        // including accessibility text scaling, rather than clipping.
+        double textHeight(String value, TextStyle style) {
+          final painter = TextPainter(
+            text: TextSpan(text: value, style: DefaultTextStyle.of(context).style.merge(style)),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+          )..layout(maxWidth: cardWidth - 32);
+          final result = painter.height;
+          painter.dispose();
+          return result;
+        }
+        const titleStyle = TextStyle(fontWeight: FontWeight.w900, fontSize: 18, height: 1.08);
+        const captionStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
+        final labels = [
+          ('Old Testament', '$ot books'),
+          ('New Testament', '$nt books'),
+          ('Book of Mormon', '1920 edition'),
+          ('Doctrine & Covenants', '1921 edition · facsimile'),
+        ];
+        final height = labels.fold<double>(165, (largest, pair) {
+          final needed = 91 + textHeight(pair.$1, titleStyle) + textHeight(pair.$2, captionStyle);
+          return needed > largest ? needed : largest;
+        });
         return GridView.count(
-          crossAxisCount: 2,
+          crossAxisCount: columns,
           mainAxisExtent: height,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,

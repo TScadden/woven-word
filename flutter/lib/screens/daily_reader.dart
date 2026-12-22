@@ -41,122 +41,111 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
 
   void _volume(bool isOld) => setState(() => old = isOld);
 
-  Widget _cover(String title, String caption, IconData icon,
-      Color top, Color bottom, VoidCallback tap) => Semantics(
-    button: true,
-    child: Material(
-      color: bottom,
-      borderRadius: BorderRadius.circular(22),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: tap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 15),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-                colors: [top, bottom]),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white24),
-            boxShadow: const [BoxShadow(color: Color(0x44000000), offset: Offset(0, 4))],
-          ),
+  Widget _cover(String title, String edition, String count, IconData icon,
+      Color top, Color bottom, VoidCallback tap, Color countColor) {
+    final radius = BorderRadius.circular(21);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(child: Semantics(button: true, child: Material(
+        color: bottom, borderRadius: radius, clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: tap, child: Container(
+          decoration: BoxDecoration(borderRadius: radius, gradient: LinearGradient(
+            colors: [top, bottom], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+          padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
           child: Stack(children: [
-            Positioned(left: 0, top: 0, bottom: 0, width: 4,
-              child: DecoratedBox(decoration: BoxDecoration(color: Colors.white12,
-                borderRadius: BorderRadius.circular(5)))),
-            Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, color: const Color(0xffffdf88), size: 38),
-              const SizedBox(height: 8),
-              Text(title, textAlign: TextAlign.center, style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18, height: 1.08)),
-              const SizedBox(height: 6),
-              Text(caption, textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xffd9eaff), fontSize: 12, fontWeight: FontWeight.w600)),
-            ])),
-            Positioned(left: 5, right: 0, bottom: 0, height: 3,
-              child: DecoratedBox(decoration: BoxDecoration(color: const Color(0xffe0d4ac),
+            Positioned(left: 0, top: 1, bottom: 1, width: 5,
+              child: DecoratedBox(decoration: BoxDecoration(color: Colors.black26,
                 borderRadius: BorderRadius.circular(4)))),
+            Positioned(left: 9, right: 0, top: 1, bottom: 1,
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(icon, color: const Color(0xffffdf88), size: 43),
+                const SizedBox(height: 16),
+                Text(title, textAlign: TextAlign.center, style: const TextStyle(
+                  color: Colors.white, fontSize: 19, height: 1.13, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 7),
+                Text(edition, textAlign: TextAlign.center, style: const TextStyle(
+                  color: Color(0xffe2ebff), fontSize: 12, fontWeight: FontWeight.w600)),
+              ])),
           ]),
-        ),
-      ),
-    ),
-  );
+        )),
+      ))),
+      const SizedBox(height: 7),
+      Text(count, textAlign: TextAlign.center, style: TextStyle(fontSize: 12,
+        color: countColor, fontWeight: FontWeight.w700)),
+    ]);
+  }
 
   Widget _shelf(BuildContext context) {
     final data = widget.data;
     final ot = data.books.take(39).length;
     final nt = data.books.skip(39).length;
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final panel = dark ? const Color(0xff1b2f3e) : const Color(0xffe1efff);
+    final countColor = dark ? const Color(0xffb9cad7) : const Color(0xff416078);
+    Widget section(String title) => Padding(padding: const EdgeInsets.only(bottom: 12),
+      child: Text(title, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('Scripture library', style: theme.textTheme.titleLarge?.copyWith(
-        fontWeight: FontWeight.w900)),
-      const SizedBox(height: 12),
+      section('Scripture library'),
       LayoutBuilder(builder: (context, constraints) {
         final scaler = MediaQuery.textScalerOf(context);
         final columns = constraints.maxWidth < 316 || scaler.scale(1) > 1.5 ? 1 : 2;
         final cardWidth = (constraints.maxWidth - (columns - 1) * 12) / columns;
-        // The cover's icon, gaps, borders, and padding take 91 logical
-        // pixels. Measure the full title/caption in the actual font,
-        // including accessibility text scaling, rather than clipping.
-        double textHeight(String value, TextStyle style) {
+        double textHeight(String value, TextStyle style, double width) {
           final painter = TextPainter(
             text: TextSpan(text: value, style: DefaultTextStyle.of(context).style.merge(style)),
-            textDirection: Directionality.of(context),
-            textScaler: scaler,
-          )..layout(maxWidth: cardWidth - 32);
+            textDirection: Directionality.of(context), textScaler: scaler,
+          )..layout(maxWidth: width);
           final result = painter.height;
           painter.dispose();
           return result;
         }
-        const titleStyle = TextStyle(fontWeight: FontWeight.w900, fontSize: 18, height: 1.08);
-        const captionStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
+        const titleStyle = TextStyle(fontWeight: FontWeight.w900, fontSize: 19, height: 1.13);
+        const editionStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
+        const countStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w700);
         final labels = [
-          ('Old Testament', '$ot books'),
-          ('New Testament', '$nt books'),
-          ('Book of Mormon', '1920 edition'),
-          ('Doctrine & Covenants', '1921 edition · facsimile'),
+          ('Old Testament', 'KJV', '$ot books'),
+          ('New Testament', 'KJV', '$nt books'),
+          ('Book of Mormon', '1920 edition', '15 books'),
+          ('Doctrine & Covenants', '1921 facsimile', '136 sections'),
         ];
-        final height = labels.fold<double>(165, (largest, pair) {
-          final needed = 91 + textHeight(pair.$1, titleStyle) + textHeight(pair.$2, captionStyle);
+        // Preserve the chosen tall cards at normal size while accommodating
+        // long labels, narrow screens and accessibility font scaling.
+        final height = labels.fold<double>(222, (largest, pair) {
+          final needed = 105 + textHeight(pair.$1, titleStyle, cardWidth - 37)
+            + textHeight(pair.$2, editionStyle, cardWidth - 37)
+            + textHeight(pair.$3, countStyle, cardWidth);
           return needed > largest ? needed : largest;
         });
-        return GridView.count(
-          crossAxisCount: columns,
-          mainAxisExtent: height,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
-            _cover('Old Testament', '$ot books', Icons.history_edu_rounded,
-                const Color(0xff2855a5), const Color(0xff142c63), () => _volume(true)),
-            _cover('New Testament', '$nt books', Icons.auto_stories_rounded,
-                const Color(0xff166bb0), const Color(0xff103e72), () => _volume(false)),
-            _cover('Book of Mormon', '1920 edition', Icons.menu_book_rounded,
-                const Color(0xff12789b), const Color(0xff10445d), () =>
-                  Navigator.push<void>(context, MaterialPageRoute(builder: (_) => const HistoricalBomShelf()))),
-            _cover('Doctrine & Covenants', '1921 edition · facsimile', Icons.description_rounded,
-                const Color(0xff3159a9), const Color(0xff202f64), () =>
-                  Navigator.push<void>(context, MaterialPageRoute(builder: (_) => const HistoricalDcSource()))),
-          ],
-        );
+        return GridView.count(crossAxisCount: columns, mainAxisExtent: height,
+          mainAxisSpacing: 14, crossAxisSpacing: 12, shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(), children: [
+            _cover('Old Testament', 'KJV', '$ot books', Icons.history_edu_rounded,
+              const Color(0xff4969c7), const Color(0xff253879), () => _volume(true), countColor),
+            _cover('New Testament', 'KJV', '$nt books', Icons.auto_stories_rounded,
+              const Color(0xff388cdb), const Color(0xff164b86), () => _volume(false), countColor),
+            _cover('Book of Mormon', '1920 edition', '15 books', Icons.menu_book_rounded,
+              const Color(0xff269fba), const Color(0xff126079), () => Navigator.push<void>(context,
+                MaterialPageRoute(builder: (_) => const HistoricalBomShelf())), countColor),
+            _cover('Doctrine & Covenants', '1921 facsimile', '136 sections', Icons.description_rounded,
+              const Color(0xff5973c4), const Color(0xff37477e), () => Navigator.push<void>(context,
+                MaterialPageRoute(builder: (_) => const HistoricalDcSource())), countColor),
+          ]);
       }),
       if (widget.explore != null) ...[
-        const SizedBox(height: 16),
-        Card(
-          color: theme.brightness == Brightness.dark ? const Color(0xff183950) : const Color(0xffe1efff),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            leading: const Icon(Icons.hub_rounded, size: 33, color: Color(0xff279ae5)),
-            title: const Text('Explore connections', style: TextStyle(fontWeight: FontWeight.w900)),
-            subtitle: const Text('Discover how verses connect'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              final ch = data.parseSearch('John 3');
-              if (ch != null) widget.explore!(ch, data.chapters[ch].v >= 16 ? 16 : 1);
-            },
-          ),
-        ),
+        const SizedBox(height: 18), section('Study tools'),
+        Material(color: panel, borderRadius: BorderRadius.circular(23),
+          child: InkWell(borderRadius: BorderRadius.circular(23), onTap: () {
+            final ch = data.parseSearch('John 3');
+            if (ch != null) widget.explore!(ch, data.chapters[ch].v >= 16 ? 16 : 1);
+          }, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(children: [
+              Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xff267abc),
+                borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.hub_rounded, color: Colors.white, size: 27)),
+              const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text('Explore connections', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  SizedBox(height: 3), Text('Discover how verses connect', style: TextStyle(fontSize: 12))])),
+              const Icon(Icons.chevron_right_rounded, color: Color(0xff69b7f4)),
+            ])))),
       ],
     ]);
   }

@@ -13,6 +13,7 @@ import 'package:woven_word/data/user_data.dart';
 import 'package:woven_word/screens/daily_home.dart';
 import 'package:woven_word/screens/daily_reader.dart';
 import 'package:woven_word/screens/historical_reader.dart';
+import 'fake_canon.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -81,12 +82,18 @@ void main() {
       });
     }
     await capture('Scripture-Library-Actual');
+    expect(find.text('39 books'), findsOneWidget);
+    expect(find.text('27 books'), findsOneWidget);
+    expect(find.text('15 books'), findsOneWidget);
+    expect(find.text('136 sections'), findsOneWidget);
+    expect(find.text('Study tools'), findsOneWidget);
     await tester.tap(find.text('New Testament').first);
     await tester.pumpAndSettle();
     expect(find.text('Matthew'), findsOneWidget);
     await capture('Scripture-Book-Browse-Actual');
     await tester.tap(find.byTooltip('Back to scripture library'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Book of Mormon'));
     await tester.tap(find.text('Book of Mormon'));
     await tester.pump();
     // The asset parser runs in a compute isolate. Wait for it without
@@ -108,6 +115,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Doctrine & Covenants'));
     await tester.tap(find.text('Doctrine & Covenants'));
     await tester.pumpAndSettle();
     expect(find.text('Sections'), findsOneWidget);
@@ -146,4 +154,31 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets('tall scripture covers remain scrollable at compact and large-text sizes', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final data = fakeReaderData();
+    final texts = fakeReaderTexts(data);
+    for (final config in [(const Size(320, 640), 1.0, true),
+                         (const Size(390, 844), 2.0, true),
+                         (const Size(412, 892), 1.0, false)]) {
+      tester.view.physicalSize = config.$1;
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: studyTheme(dark: config.$3),
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(config.$2)), child: child!),
+        home: ScriptureShelf(data: data, texts: texts, read: (_, _, _) async {}, explore: (_, _) {}),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Doctrine & Covenants'));
+      await tester.pumpAndSettle();
+      expect(find.text('Doctrine & Covenants').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Explore connections'));
+      await tester.pumpAndSettle();
+      expect(find.text('Explore connections').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
 }

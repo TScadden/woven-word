@@ -124,7 +124,7 @@ class _MasteryScreenState extends State<MasteryScreen> {
                 color: Colors.white.withValues(alpha: .2), shape: BoxShape.circle),
                 child: const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 24)),
             ])),
-          )),
+          ),
       ),
     ),
   );

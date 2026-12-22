@@ -111,23 +111,28 @@ void main() {
     await tester.tap(find.text('Doctrine & Covenants'));
     await tester.pumpAndSettle();
     expect(find.text('Sections'), findsOneWidget);
+    Future<void> waitForPrintedPage() async {
+      // A platform image codec runs outside the fake test clock. Pump
+      // real time until the actual decoded RawImage is present instead
+      // of spinning pumpAndSettle against an indeterminate animation.
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (tester.widgetList<RawImage>(find.byType(RawImage)).any((raw) => raw.image != null)) {
+          await tester.pumpAndSettle();
+          return;
+        }
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+      }
+      fail('Historical facsimile page did not decode');
+    }
     await tester.tap(find.widgetWithText(ActionChip, '1').first);
-    await tester.pump();
-    await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 500)); });
-    await tester.pumpAndSettle();
+    await waitForPrintedPage();
     expect(find.byType(HistoricalDcPageReader), findsOneWidget);
-    expect(find.byType(Image), findsWidgets);
-    final imageFinder = find.byType(Image).last;
-    final pageImage = tester.widget<Image>(imageFinder);
-    final imageContext = tester.element(imageFinder);
-    await tester.runAsync(() async {
-      await precacheImage(pageImage.image, imageContext);
-    });
-    await tester.pumpAndSettle();
-    expect(tester.widgetList<RawImage>(find.byType(RawImage)).any((raw) => raw.image != null), isTrue);
     await capture('Doctrine-and-Covenants-Actual');
     await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
+    await waitForPrintedPage();
     expect(find.text('1921 edition · printed page 2'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();

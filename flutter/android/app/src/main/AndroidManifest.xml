@@ -2,7 +2,8 @@
     <application
         android:label="Abide"
         android:name="${applicationName}"
-        android:icon="@mipmap/study_launcher">
+        android:icon="@mipmap/study_launcher"
+        android:enableOnBackInvokedCallback="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

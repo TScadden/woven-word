@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show TickerCanceled;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -216,9 +217,12 @@ class MasterySession extends StatefulWidget {
   State<MasterySession> createState() => _MasterySessionState();
 }
 
-class _MasterySessionState extends State<MasterySession> {
+class _MasterySessionState extends State<MasterySession>
+    with SingleTickerProviderStateMixin {
   int index = 0, score = 0;
   bool revealed = false, saving = false, finished = false;
+  bool _flipping = false;
+  late final AnimationController _flipController;
   MasteryPassage? answer;
   List<MasteryPassage> choices = [];
   HistoricalScripture? bom;
@@ -231,11 +235,43 @@ class _MasterySessionState extends State<MasterySession> {
   @override
   void initState() {
     super.initState();
+    _flipController = AnimationController(vsync: this,
+      duration: const Duration(milliseconds: 320));
     revealed = false;
     if (quiz) chooseOptions();
     if (current.course == MasteryCourse.mormon) {
       loadingBom = true;
       loadBom();
+    }
+  }
+
+  @override
+  void dispose() {
+    _flipController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _flipCard() async {
+    if (_flipping || saving) return;
+    final showBack = !revealed;
+    final target = showBack ? 1.0 : 0.0;
+    // Respect reduced-motion settings: switch faces without a rotation.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _flipController.value = target;
+      setState(() => revealed = showBack);
+      return;
+    }
+    setState(() => _flipping = true);
+    try {
+      await _flipController.animateTo(target, curve: Curves.easeInOut).orCancel;
+      if (mounted) {
+        setState(() {
+          revealed = showBack;
+          _flipping = false;
+        });
+      }
+    } on TickerCanceled {
+      // The route can be dismissed during an animation.
     }
   }
 
@@ -259,13 +295,14 @@ class _MasterySessionState extends State<MasterySession> {
     } else {
       index++;
       revealed = false;
+      _flipController.value = 0;
       answer = null;
       if (quiz) chooseOptions();
     }
   });
 
   Future<void> grade(bool learned) async {
-    if (saving) return;
+    if (saving || !revealed || _flipping) return;
     setState(() => saving = true);
     try {
       await widget.onGrade(current, learned);
@@ -315,20 +352,29 @@ class _MasterySessionState extends State<MasterySession> {
     ), depth);
   }
 
-  Widget panel(List<Widget> children) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: widget.mode.face,
-      borderRadius: BorderRadius.circular(34),
-      border: Border.all(color: Colors.white.withValues(alpha: .12), width: 2),
-      boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 8))],
-    ),
-    child: DefaultTextStyle.merge(
-      style: const TextStyle(color: Colors.white),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
-    ),
-  );
+  Widget panel(List<Widget> children, {bool scrollable = false, Color? face}) {
+    final content = Column(crossAxisAlignment: CrossAxisAlignment.start,
+      children: children);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: face ?? widget.mode.face,
+        borderRadius: BorderRadius.circular(34),
+        border: Border.all(color: Colors.white.withValues(alpha: .12), width: 2),
+        boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 8))],
+      ),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(color: Colors.white),
+        child: scrollable
+            ? SingleChildScrollView(
+                key: const ValueKey('mastery.flashcard.face-scroll'),
+                primary: false,
+                child: content)
+            : content,
+      ),
+    );
+  }
 
   List<Widget> readingWidgets(MasteryReading? reading) => [
     if (loadingBom) const LinearProgressIndicator()
@@ -351,51 +397,139 @@ class _MasterySessionState extends State<MasterySession> {
     ],
   ];
 
+  Widget practiceHeader(String title) => Row(children: [
+    Container(width: 42, height: 42, decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .23), shape: BoxShape.circle,
+      boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 3))]),
+      child: Icon(widget.mode.icon, color: Colors.white, size: 25)),
+    const SizedBox(width: 8),
+    Expanded(child: Text(title,
+      style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1))),
+  ]);
+
+  Widget topic() => Text(current.topic,
+    style: Theme.of(context).textTheme.titleLarge
+      ?.copyWith(fontWeight: FontWeight.w800, color: Colors.white));
+
+  Widget reference() => Text(current.reference,
+    style: Theme.of(context).textTheme.headlineSmall
+      ?.copyWith(fontWeight: FontWeight.w900, color: Colors.white));
+
+  Widget recallPrompt(String hint) => Column(children: [
+    const SizedBox(height: 22),
+    Center(child: Container(width: 95, height: 95,
+      decoration: BoxDecoration(color: const Color(0xff379b91), shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 6))]),
+      child: Icon(flashcards ? Icons.flip_camera_android_rounded : Icons.visibility_off_rounded,
+        size: 49, color: Colors.white))),
+    const SizedBox(height: 12),
+    Center(child: Text(hint, textAlign: TextAlign.center)),
+  ]);
+
+  Widget gradeActions() => Row(children: [
+    Expanded(child: bubbleAction('Practice again', saving ? null : () => grade(false))),
+    const SizedBox(width: 10),
+    Expanded(child: bubbleAction('I know it', saving ? null : () => grade(true), primary: true)),
+  ]);
+
+  // A fixed outer footprint keeps the 3D rotation centred even when the back
+  // contains many verses. Both faces can scroll independently at large font
+  // sizes. Only the visible face exists in the element/semantics tree.
+  Widget flashcardPractice(MasteryReading? reading) {
+    final height = (MediaQuery.sizeOf(context).height * .42)
+        .clamp(300.0, 420.0).toDouble();
+    final canFlip = !saving && !_flipping;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: height,
+        child: AnimatedBuilder(
+          animation: _flipController,
+          builder: (context, _) {
+            final progress = _flipController.value;
+            final back = progress >= .5;
+            // Rotate the front from 0 to +90°, then the back from -90° to
+            // 0. Switching at the edge-on point prevents mirrored writing.
+            final angle = (back ? progress - 1 : progress) * pi;
+            return Transform(
+              key: const ValueKey('mastery.flashcard.rotation'),
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, .0015)
+                ..rotateY(angle),
+              child: IgnorePointer(
+                ignoring: _flipping,
+                child: ExcludeSemantics(
+                  excluding: _flipping,
+                  child: Semantics(
+                    key: const ValueKey('mastery.flashcard.tap'),
+                    container: true,
+                    button: true,
+                    enabled: canFlip,
+                    label: back ? 'Flashcard back' : 'Flashcard front',
+                    hint: back ? 'Flip back to the topic' : 'Flip for the reference and passage',
+                    onTap: canFlip ? _flipCard : null,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: canFlip ? _flipCard : null,
+                      child: KeyedSubtree(
+                        key: ValueKey(back),
+                        child: back
+                          ? panel([
+                              practiceHeader('REFERENCE & PASSAGE'),
+                              const SizedBox(height: 18),
+                              reference(),
+                              const SizedBox(height: 12),
+                              ...readingWidgets(reading),
+                            ], scrollable: true, face: const Color(0xff155e59))
+                          : panel([
+                              practiceHeader('RECALL THE REFERENCE'),
+                              const SizedBox(height: 18),
+                              topic(),
+                              recallPrompt('Recall the reference, then tap to flip.'),
+                            ], scrollable: true),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      const SizedBox(height: 25),
+      bubbleAction(revealed ? 'Flip back' : 'Flip card',
+        canFlip ? _flipCard : null, icon: Icons.flip_camera_android_rounded),
+      if (revealed && !_flipping) ...[
+        const SizedBox(height: 17),
+        gradeActions(),
+      ],
+    ]);
+  }
+
   Widget practice() {
     final reading = masteryReading(current, widget.data, widget.texts, bom);
+    if (flashcards) return flashcardPractice(reading);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       panel([
-        Row(children: [
-          Container(width: 42, height: 42, decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .23), shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 3))]),
-            child: Icon(widget.mode.icon, color: Colors.white, size: 25)),
-          const SizedBox(width: 8),
-          Expanded(child: Text(flashcards ? 'RECALL THE REFERENCE' : 'RECITE THE PASSAGE',
-            style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1))),
-        ]),
+        practiceHeader('RECITE THE PASSAGE'),
         const SizedBox(height: 18),
-        Text(current.topic, style: Theme.of(context).textTheme.titleLarge
-          ?.copyWith(fontWeight: FontWeight.w800, color: Colors.white)),
-        if (!flashcards || revealed) ...[
-          const SizedBox(height: 15),
-          Text(current.reference, style: Theme.of(context).textTheme.headlineSmall
-            ?.copyWith(fontWeight: FontWeight.w900, color: Colors.white)),
-        ],
+        topic(),
+        const SizedBox(height: 15),
+        reference(),
         if (revealed) ...[
           const SizedBox(height: 10),
           ...readingWidgets(reading),
-        ] else ...[
-          const SizedBox(height: 22),
-          Center(child: Container(width: 95, height: 95,
-            decoration: BoxDecoration(color: const Color(0xff379b91), shape: BoxShape.circle,
-              boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 6))]),
-            child: const Icon(Icons.visibility_off_rounded, size: 49, color: Colors.white))),
-          const SizedBox(height: 12),
-          Center(child: Text(flashcards ? 'Recall the reference before flipping.' : 'Recite the scripture before revealing.')),
-        ],
+        ] else
+          recallPrompt('Recite the scripture before revealing.'),
       ]),
       const SizedBox(height: 25),
-      bubbleAction(revealed ? 'Hide answer' : (flashcards ? 'Flip card' : 'Reveal answer'),
+      bubbleAction(revealed ? 'Hide answer' : 'Reveal answer',
         saving ? null : () => setState(() => revealed = !revealed),
         icon: revealed ? Icons.visibility_off : Icons.visibility),
       if (revealed) ...[
         const SizedBox(height: 17),
-        Row(children: [
-          Expanded(child: bubbleAction('Practice again', saving ? null : () => grade(false))),
-          const SizedBox(width: 10),
-          Expanded(child: bubbleAction('I know it', saving ? null : () => grade(true), primary: true)),
-        ]),
+        gradeActions(),
       ],
     ]);
   }

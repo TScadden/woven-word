@@ -11,6 +11,9 @@ import '../data/study_reflections.dart';
 import '../data/scripture_text.dart';
 
 import 'study_settings.dart';
+import 'connection_explorer.dart';
+import '../data/scripture_connections.dart';
+import '../widgets/scripture_connections_body.dart';
 import 'streak.dart';
 import '../data/seminary.dart';
 import '../data/library_search.dart';
@@ -24,12 +27,13 @@ const _blue = Color(0xff119ce5);
 const _border = Color(0xffe0e6ea);
 
 class StudyPath extends StatefulWidget {
-  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today, this.read, this.initialLink, this.launchExternal});
+  const StudyPath({super.key, required this.data, required this.texts, required this.profileId, this.today, this.read, this.initialLink, this.launchExternal, this.shellManagedBack = false});
 
   final String profileId;
   final Future<void> Function(int, int, int?)? read;
   final StudyVerse? initialLink;
   final Future<bool> Function(Uri)? launchExternal;
+  final bool shellManagedBack;
 
   Future<void> open(BuildContext context, StudyVerse p, [int? last]) async {
     if (read == null) {
@@ -44,10 +48,10 @@ class StudyPath extends StatefulWidget {
   final ScriptureText texts;
 
   @override
-  State<StudyPath> createState() => _StudyPathState();
+  State<StudyPath> createState() => StudyPathState();
 }
 
-class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
+class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   Color get _ink => Theme.of(context).colorScheme.onSurface;
   bool get _dark => Theme.of(context).brightness == Brightness.dark;
   FreezeStore? _store;
@@ -81,21 +85,39 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     if (mounted) _reset();
   }
   Set<int> get _history => {..._previousDays, ..._slots.values};
-  Widget _streak() {
+  Widget _streakAction() {
     final store = _store;
     final status = Streak(_history, studyDay(_now), store?.credits ?? []);
-    return Card(margin: const EdgeInsets.symmetric(vertical: 10),
-      color: _dark ? const Color(0xff392c23) : const Color(0xfffff3de),
-      child: ListTile(
-        leading: const Icon(Icons.local_fire_department_rounded, color: Colors.orange, size: 32),
-        title: Text('${status.length}-day streak', style: const TextStyle(fontWeight: FontWeight.w900)),
-        subtitle: Text(_history.contains(studyDay(_now)) ? 'Today complete' : 'Finish a day'),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.ac_unit, color: Colors.lightBlue), Text(' ${status.available}'), const Icon(Icons.chevron_right)]),
-        onTap: store == null ? null : () async {
-          await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => StreakScreen(_history, store)));
-          if (mounted) setState(() {});
-        }));
+    final completed = _history.contains(studyDay(_now));
+    return Tooltip(
+      message: '${status.length}-day streak',
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: '${status.length}-day streak, ${completed ? 'Today complete' : 'Finish a day'}',
+        child: TextButton(
+          key: const ValueKey('study-streak-action'),
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xffffa125),
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          onPressed: store == null ? null : () async {
+            await Navigator.push<void>(context,
+                MaterialPageRoute(builder: (_) => StreakScreen(_history, store)));
+            if (mounted) setState(() {});
+          },
+          child: ExcludeSemantics(
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.local_fire_department_rounded, size: 26),
+              const SizedBox(width: 2),
+              Text('${status.length}', style: const TextStyle(
+                fontSize: 16, fontWeight: FontWeight.w900)),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
   List<(DateTime, int)> _classes(Schedule s) => [
     if (s.pin != 2027) ..._yearPlan(s, 2026),
@@ -168,7 +190,6 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                   color: Colors.white,backgroundColor: Colors.white30,minHeight:7,borderRadius:BorderRadius.circular(5))),
                   const SizedBox(width:12),Text('$count / ${refs.length} lessons',style:const TextStyle(color:Colors.white))]),
               ])),
-            _streak(),
             Row(children: [Expanded(child:_heading('Class schedule')),
               IconButton(tooltip:'Edit class schedule',onPressed:_settings,icon:const Icon(Icons.tune))]),
           ]);
@@ -354,6 +375,27 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     }
   }
 
+  /// Inline connections live inside the same route as the Study tab.
+  /// The root shell invokes this only when Study is visible.
+  bool handleInlineBack() {
+    if (!widget.shellManagedBack || _trail.isEmpty) return false;
+    setState(() => _trail.removeLast());
+    return true;
+  }
+
+  Widget _withBackScope(Widget child) {
+    // An embedded StudyPath shares the shell's root route. Registering a
+    // second PopScope there would receive attempted pops while offstage.
+    if (widget.shellManagedBack) return child;
+    return PopScope<StudyVerse>(
+      canPop: _trail.isEmpty || (widget.initialLink != null && _trail.length == 1),
+      onPopInvokedWithResult: (popped, result) {
+        if (!popped && _trail.isNotEmpty) _back();
+      },
+      child: child,
+    );
+  }
+
   Widget _button(String label, VoidCallback action, Color color) {
     return FilledButton(
       style: FilledButton.styleFrom(
@@ -374,12 +416,8 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     final seminary = s?.seminary == true;
     return Theme(
       data: Theme.of(context),
-      child: PopScope<StudyVerse>(
-        canPop: !reading || (widget.initialLink != null && _trail.length == 1),
-        onPopInvokedWithResult: (popped, result) {
-          if (!popped && _trail.isNotEmpty) _back();
-        },
-        child: Scaffold(
+      child: _withBackScope(
+        Scaffold(
           backgroundColor: Theme.of(context).colorScheme.surface,
           appBar: AppBar(
             backgroundColor: Theme.of(context).colorScheme.surface,
@@ -389,9 +427,13 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                 ? IconButton(onPressed: _back, icon: const Icon(Icons.arrow_back_rounded))
                 : Icon(Icons.auto_stories_rounded, color: Theme.of(context).colorScheme.primary),
             titleSpacing: 0,
-            title: Text(reading ? 'Connections' : seminary ? 'Seminary' : 'Come, Follow Me',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: _ink)),
+            title: FittedBox(
+              fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+              child: Text(reading ? 'Connections' : seminary ? 'Seminary' : 'Come, Follow Me',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: _ink)),
+            ),
             actions: [
+              if (!reading) _streakAction(),
               if (!reading)
                 IconButton(tooltip: 'This week', onPressed: _reset,
                     icon: const Icon(Icons.today_rounded, color: _blue)),
@@ -487,7 +529,6 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
             ]),
           ]),
         ),
-        if (week == _week) _streak(),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(child: _heading('Daily study')),
@@ -866,57 +907,30 @@ class _StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
       widget.texts.verseText(WwTranslation.kjv, widget.data, p.$1, p.$2);
 
   Widget _links(StudyVerse p) {
-    final data = widget.data;
-    final links = data.verseConnections(p.$1, p.$2);
-    return ListView.builder(
-      key: ValueKey(p),
-      padding: const EdgeInsets.all(16),
-      itemCount: links.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: _dark ? const Color(0xff193645) : const Color(0xffe3f6ff),
-                  border: Border.all(color: _blue, width: 2),
-                  borderRadius: BorderRadius.circular(22)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${data.refName(p.$1, p.$2)} · KJV', style: TextStyle(
-                    fontSize: 23, color: _dark ? const Color(0xff91dafa) : const Color(0xff0078bd), fontWeight: FontWeight.w900)),
-                const SizedBox(height: 10),
-                Text(_text(p), style: TextStyle(fontSize: 19, height: 1.42,
-                    color: _ink, fontWeight: FontWeight.w600)),
-              ]),
-            ),
-            const SizedBox(height: 22),
-            Text('${links.length} linked verses', style: TextStyle(
-                fontSize: 21, color: _ink, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 14),
-          ]);
+    final catalog = ScriptureConnectionCatalog(widget.data, widget.texts, WwTranslation.kjv);
+    return ScriptureConnectionsBody(
+      catalog: catalog,
+      center: catalog.bible(p.$1, p.$2),
+      onRead: (node) {
+        final bible = node.bible;
+        if (bible != null) {
+          widget.open(context, bible);
+        } else {
+          openHistoricalConnectionVerse(context, node);
         }
-        final row = links[i - 1];
-        final target = (row[0], row[1]);
-        return Container(
-          margin: const EdgeInsets.only(bottom: 14),
-          decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _border, width: 2),
-              boxShadow: const [BoxShadow(color: _border, offset: Offset(0, 3))]),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            leading: Icon(Icons.link_rounded, size: 30, color: i.isOdd ? _blue : _green),
-            title: Text(data.refName(target.$1, target.$2),
-                style: TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 18)),
-            subtitle: Text(_text(target), maxLines: 2, overflow: TextOverflow.ellipsis),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => setState(() => _trail.add(target)),
-            ),
-          ),
-        );
+      },
+      onExplore: (node) {
+        final bible = node.bible;
+        if (bible != null) {
+          setState(() => _trail.add(bible));
+        } else {
+          Navigator.push<Passage>(context, MaterialPageRoute(builder: (_) =>
+            ConnectionExplorer.historical(
+              data: widget.data, texts: widget.texts,
+              translation: WwTranslation.kjv, historicalStart: node,
+              onReadBible: (p) => widget.open(context, p),
+            )));
+        }
       },
     );
   }

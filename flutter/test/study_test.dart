@@ -44,11 +44,16 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ConnectionExplorer(
       data: data, texts: texts, translation: WwTranslation.kjv, start: (0, 2),
     )));
-    await tester.tap(find.text('Life'));
+    expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('connections-map-toggle'))).selected, isTrue);
+    await tester.tap(find.byKey(const ValueKey('connection-node-1 John 1:1')));
     await tester.pumpAndSettle();
-    expect(find.byType(TextButton), findsNWidgets(2));
-    await tester.tap(find.byType(TextButton).first);
+    expect(find.text('Life'), findsWidgets);
+    expect(find.text('Why it connects'), findsOneWidget);
+    await tester.tap(find.text('Explore from here'));
     await tester.pumpAndSettle();
-    expect(find.byType(TextButton), findsNothing);
+    expect(find.byKey(const ValueKey('connection-node-John 1:2')), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous passage'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('connection-node-1 John 1:1')), findsOneWidget);
   });
 }

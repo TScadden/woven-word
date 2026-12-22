@@ -91,7 +91,7 @@ void main() {
       });
     }
     await tester.pumpAndSettle();
-    expect(find.text('0-day streak'), findsOneWidget);
+    expect(find.byTooltip('0-day streak'), findsOneWidget);
     Future<void> checkSlot(int i) async {
       await tester.tap(find.byKey(ValueKey('slot-51-$i')));
       await tester.pumpAndSettle();
@@ -106,13 +106,14 @@ void main() {
     await tester.tap(find.byTooltip('Previous day'));
     await tester.pumpAndSettle();
     await checkSlot(0);
-    expect(find.text('1-day streak'), findsOneWidget);
+    expect(find.byTooltip('1-day streak'), findsOneWidget);
     await checkSlot(1);
-    expect(find.text('1-day streak'), findsOneWidget);
+    expect(find.byTooltip('1-day streak'), findsOneWidget);
     await checkSlot(0);
-    expect(find.text('Today complete'), findsOneWidget);
+    expect(tester.widgetList<Semantics>(find.byType(Semantics)).any((s) =>
+      s.properties.label == '1-day streak, Today complete'), isTrue);
     await checkSlot(1);
-    expect(find.text('0-day streak'), findsOneWidget);
+    expect(find.byTooltip('0-day streak'), findsOneWidget);
     await checkSlot(0);
     await tester.tap(find.byTooltip('Next day'));
     await tester.pumpAndSettle();
@@ -163,14 +164,15 @@ void main() {
       await tester.pumpAndSettle();
     }
     await reopen('other', 21);
-    expect(find.text('0-day streak'), findsOneWidget);
+    expect(find.byTooltip('0-day streak'), findsOneWidget);
     await reopen('capture', 22);
-    expect(find.text('1-day streak'), findsOneWidget);
-    expect(find.text('Finish a day'), findsOneWidget);
+    expect(find.byTooltip('1-day streak'), findsOneWidget);
+    expect(tester.widgetList<Semantics>(find.byType(Semantics)).any((s) =>
+      s.properties.label == '1-day streak, Finish a day'), isTrue);
     await checkSlot(2);
-    expect(find.text('2-day streak'), findsOneWidget);
+    expect(find.byTooltip('2-day streak'), findsOneWidget);
     await reopen('capture', 24);
-    expect(find.text('0-day streak'), findsOneWidget);
+    expect(find.byTooltip('0-day streak'), findsOneWidget);
     Future<void> showDay(int date) async {
       await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
         debugShowCheckedModeBanner: false,

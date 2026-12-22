@@ -6,6 +6,7 @@ import '../data/scripture_text.dart';
 import '../data/tradition.dart';
 import '../data/user_data.dart';
 import '../widgets/verse_matches.dart';
+import '../widgets/chapter_swipe.dart';
 import 'notebook.dart';
 import 'historical_reader.dart';
 
@@ -20,10 +21,10 @@ class ScriptureShelf extends StatefulWidget {
   final Future<void> Function(int, int, int?) read;
   final void Function(int, int)? explore;
   @override
-  State<ScriptureShelf> createState() => _ScriptureShelfState();
+  State<ScriptureShelf> createState() => ScriptureShelfState();
 }
 
-class _ScriptureShelfState extends State<ScriptureShelf> {
+class ScriptureShelfState extends State<ScriptureShelf> {
   String query = '';
   bool? old;
   final search = TextEditingController();
@@ -40,6 +41,23 @@ class _ScriptureShelfState extends State<ScriptureShelf> {
   }
 
   void _volume(bool isOld) => setState(() => old = isOld);
+
+  /// The root tab hosts both the shelf and its in-place search/volume views.
+  /// Consume back here before the shell returns to the previous tab.
+  bool handleInlineBack() {
+    if (query.isNotEmpty) {
+      FocusScope.of(context).unfocus();
+      search.clear();
+      setState(() => query = '');
+      return true;
+    }
+    if (old != null) {
+      FocusScope.of(context).unfocus();
+      setState(() => old = null);
+      return true;
+    }
+    return false;
+  }
 
   Widget _cover(String title, String edition, String count, IconData icon,
       Color top, Color bottom, VoidCallback tap, Color countColor) {
@@ -450,7 +468,10 @@ class _DailyReaderState extends State<DailyReader> {
       ),
       body: SafeArea(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView(
+        child: ChapterSwipe(
+          onPrevious: ch == 0 ? null : () => _change(ch - 1),
+          onNext: ch + 1 >= bible.chapters.length ? null : () => _change(ch + 1),
+          child: ListView(
           key: ValueKey((ch, first, last)),
           children: [
             Container(
@@ -484,7 +505,7 @@ class _DailyReaderState extends State<DailyReader> {
             ]),
             const SizedBox(height: 24),
           ],
-        ),
+        )),
       ))),
     );
   }

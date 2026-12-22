@@ -27,3 +27,12 @@ for f in sorted(dc.glob('pages-*.zip')):
             pages.append(p)
 assert sorted(pages)==list(range(17,274))
 print('Historical assets verified: 6604 verses, 257 scanned pages, 137 section/declaration entries.')
+readable=dc/'readable.json.gz'
+assert hashlib.sha256(readable.read_bytes()).hexdigest() == '484a5f187a85606b4310c73a13dcd2583872d33bc1b5aa72bb7daf263d35b9b3'
+corpus=json.loads(gzip.decompress(readable.read_bytes()))
+assert corpus['edition']=='1921 edition, 1923 printing'
+assert set(corpus['sections'])=={str(i) for i in range(1,137)}
+assert sum(len(s['verses']) for s in corpus['sections'].values())==3584
+assert all(s['verses'] and all(v.strip() for v in s['verses']) and all(1<=v<=len(s['verses']) for v in s['review']) for s in corpus['sections'].values())
+assert len(corpus['declaration'])==11 and all(p.strip() for p in corpus['declaration'])
+print('Readable historical D&C: 136 sections, 3584 numbered verse entries, 11 OD1 paragraphs; OCR review markers retained.')

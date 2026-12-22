@@ -45,11 +45,12 @@ class _StudyLaunchState extends State<StudyLaunch> {
     future: _future,
     builder: (context, snap) {
       if (snap.hasError) {
-        return Scaffold(body: Center(child: FilledButton(
-          onPressed: () => setState(() => _future = _load()), child: const Text('Retry loading scriptures'),
-        )));
+        return PopScope<Object?>(canPop: false,
+          child: Scaffold(body: Center(child: FilledButton(
+            onPressed: () => setState(() => _future = _load()), child: const Text('Retry loading scriptures'),
+          ))));
       }
-      return snap.data ?? const StudySplash();
+      return snap.data ?? const PopScope<Object?>(canPop: false, child: StudySplash());
     },
   );
 }
@@ -72,11 +73,12 @@ class StudySplash extends StatelessWidget {
 }
 
 class DailyHome extends StatefulWidget {
-  const DailyHome({super.key, required this.data, required this.texts, required this.store, required this.prefs});
+  const DailyHome({super.key, required this.data, required this.texts, required this.store, required this.prefs, this.studyToday});
   final BibleData data;
   final ScriptureText texts;
   final UserDataStore store;
   final SharedPreferences prefs;
+  final DateTime? studyToday;
 
   @override
   State<DailyHome> createState() => _DailyHomeState();
@@ -84,7 +86,31 @@ class DailyHome extends StatefulWidget {
 
 class _DailyHomeState extends State<DailyHome> {
   int tab = 0;
+  final _tabHistory = <int>[];
+  final _shelfKey = GlobalKey<ScriptureShelfState>();
+  GlobalKey<StudyPathState> _studyKey = GlobalKey<StudyPathState>();
+  String? _studyProfile;
   UserData get user => widget.store.data;
+
+  void _selectTab(int next) {
+    if (next == tab) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tabHistory.add(tab);
+      tab = next;
+    });
+  }
+
+  // The host route owns root-tab back dispatch. Pushed routes and modal
+  // surfaces pop first through the Navigator as usual. A hidden IndexedStack
+  // child must not consume a back event meant for the visible tab.
+  void _backAtRoot() {
+    if (tab == 0 && (_studyKey.currentState?.handleInlineBack() ?? false)) return;
+    if (tab == 1 && (_shelfKey.currentState?.handleInlineBack() ?? false)) return;
+    if (_tabHistory.isEmpty) return; // Study launch root: never exit on a swipe.
+    FocusScope.of(context).unfocus();
+    setState(() => tab = _tabHistory.removeLast());
+  }
 
   Future<void> _read(int ch, int verse, int? last) async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => DailyReader(
@@ -146,25 +172,40 @@ class _DailyHomeState extends State<DailyHome> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: IndexedStack(index: tab, children: [
-      StudyPath(key: ValueKey(user.activeProfileId), data: widget.data, texts: widget.texts,
-          profileId: user.activeProfileId, read: _read),
-      ScriptureShelf(data: widget.data, texts: widget.texts, read: _read, explore: _links),
-      MasteryScreen(key: ValueKey('mastery-${user.activeProfileId}'), data: widget.data,
-          texts: widget.texts, prefs: widget.prefs, profileId: user.activeProfileId),
-      StudyNotebook(key: ValueKey('profile-${user.activeProfileId}'), bible: widget.data,
-          store: widget.store, prefs: widget.prefs, onProfiles: _profiles),
-    ]),
-    bottomNavigationBar: NavigationBar(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      height: 70, selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i),
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.route_rounded), label: 'Study'),
-        NavigationDestination(icon: Icon(Icons.auto_stories_rounded), label: 'Scriptures'),
-        NavigationDestination(icon: Icon(Icons.school_rounded), label: 'Mastery'),
-        NavigationDestination(icon: Icon(Icons.person_rounded), label: 'Profile'),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    // Preserve in-tab state while moving between tabs, but never reuse a
+    // prior profile's StudyPath. The old implementation keyed it by profile.
+    if (_studyProfile != user.activeProfileId) {
+      _studyProfile = user.activeProfileId;
+      _studyKey = GlobalKey<StudyPathState>();
+    }
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _backAtRoot();
+      },
+      child: Scaffold(
+        body: IndexedStack(index: tab, children: [
+          StudyPath(key: _studyKey, data: widget.data, texts: widget.texts,
+              profileId: user.activeProfileId, read: _read, shellManagedBack: true,
+              today: widget.studyToday),
+          ScriptureShelf(key: _shelfKey, data: widget.data, texts: widget.texts, read: _read, explore: _links),
+          MasteryScreen(key: ValueKey('mastery-${user.activeProfileId}'), data: widget.data,
+              texts: widget.texts, prefs: widget.prefs, profileId: user.activeProfileId),
+          StudyNotebook(key: ValueKey('profile-${user.activeProfileId}'), bible: widget.data,
+              store: widget.store, prefs: widget.prefs, onProfiles: _profiles),
+        ]),
+        bottomNavigationBar: NavigationBar(
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          height: 70, selectedIndex: tab, onDestinationSelected: _selectTab,
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.route_rounded), label: 'Study'),
+            NavigationDestination(icon: Icon(Icons.auto_stories_rounded), label: 'Scriptures'),
+            NavigationDestination(icon: Icon(Icons.school_rounded), label: 'Mastery'),
+            NavigationDestination(icon: Icon(Icons.person_rounded), label: 'Profile'),
+          ],
+        ),
+      ),
+    );
+  }
 }

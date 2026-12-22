@@ -1,12 +1,14 @@
 import 'dart:convert';
 
-import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/historical_scripture.dart';
+import '../data/historical_scan_cache.dart';
+import '../data/historical_dc_corpus.dart';
 import '../data/historical_dc_text.dart';
+import '../widgets/chapter_swipe.dart';
 
 class HistoricalBomShelf extends StatefulWidget {
   const HistoricalBomShelf({super.key});
@@ -115,12 +117,17 @@ class _HistoricalChapterReaderState extends State<HistoricalChapterReader> {
   late int chapter = widget.firstChapter;
   late int first = widget.firstVerse;
 
+  void _change(int target) => setState(() { chapter = target; first = 1; });
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('${widget.book.name} $chapter')),
     body: SafeArea(child: Column(children: [
       const Padding(padding: EdgeInsets.all(10), child: Text('Book of Mormon · 1920 edition')),
-      Expanded(child: ListView.builder(
+      Expanded(child: ChapterSwipe(
+        onPrevious: chapter > 1 ? () => _change(chapter - 1) : null,
+        onNext: chapter < widget.book.chapters.length ? () => _change(chapter + 1) : null,
+        child: ListView.builder(
         key: ValueKey((chapter, first)),
         padding: const EdgeInsets.all(20),
         itemCount: widget.book.chapters[chapter - 1].length - first + 1,
@@ -131,18 +138,18 @@ class _HistoricalChapterReaderState extends State<HistoricalChapterReader> {
             style: const TextStyle(fontFamily: 'Georgia', fontSize: 20, height: 1.5),
           ));
         },
-      )),
+      ))),
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        TextButton.icon(onPressed: chapter > 1 ? () => setState(() { chapter--; first = 1; }) : null,
+        TextButton.icon(onPressed: chapter > 1 ? () => _change(chapter - 1) : null,
           icon: const Icon(Icons.chevron_left), label: const Text('Previous')),
-        TextButton.icon(onPressed: chapter < widget.book.chapters.length ? () => setState(() { chapter++; first = 1; }) : null,
+        TextButton.icon(onPressed: chapter < widget.book.chapters.length ? () => _change(chapter + 1) : null,
           icon: const Icon(Icons.chevron_right), label: const Text('Next')),
       ]),
     ])),
   );
 }
 
-/// Original facsimile plus readable, proofread historical verses for selected sections.
+/// Original facsimile plus a complete, clearly labeled historical text transcription.
 class HistoricalDcSource extends StatefulWidget {
   const HistoricalDcSource({super.key});
 
@@ -152,6 +159,7 @@ class HistoricalDcSource extends StatefulWidget {
 
 class _HistoricalDcSourceState extends State<HistoricalDcSource> {
   late Future<List<int>> _index = _loadDcIndex();
+  late Future<HistoricalDcCorpus> _corpus = HistoricalDcCorpus.load();
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -169,11 +177,11 @@ class _HistoricalDcSourceState extends State<HistoricalDcSource> {
         void open(int index) => Navigator.push<void>(context, MaterialPageRoute(
           builder: (_) => HistoricalDcPageReader(startPage: pages[index],
             label: index == 136 ? 'Official Declaration 1' : 'Section ${index + 1}',
-            section: index == 136 ? null : index + 1)));
+            section: index + 1, sectionPages: pages, corpus: _corpus)));
         return ListView(padding: const EdgeInsets.all(20), children: [
           const Text('1921 edition', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          const Text('1923 printing · offline facsimile. Read all 136 sections and the 1890 declaration in the original scan. Readable verse text is available for sections 1, 4, 89, 121 and 136 only; other sections are scan-only for now.'),
+          const Text('1923 printing · offline readable text and original scans for all 136 historical sections and the 1890 declaration. Text transcribed from the original printing; OCR may contain errors. Modern additions are linked below.'),
           const SizedBox(height: 16),
           const Text('Sections', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
@@ -184,6 +192,13 @@ class _HistoricalDcSourceState extends State<HistoricalDcSource> {
           ]),
           const SizedBox(height: 12),
           FilledButton(onPressed: () => open(136), child: const Text('Official Declaration 1')),
+          const SizedBox(height: 12),
+          const Text('Later additions · online official edition'),
+          for (final entry in const [('Section 137', 'dc-testament/dc/137'),
+              ('Section 138', 'dc-testament/dc/138'), ('Official Declaration 2', 'dc-testament/od/2')])
+            ListTile(title: Text(entry.$1), trailing: const Icon(Icons.open_in_new),
+              onTap: () => launchUrl(Uri.parse('https://www.churchofjesuschrist.org/study/scriptures/${entry.$2}?lang=eng'),
+                mode: LaunchMode.externalApplication)),
           const SizedBox(height: 12),
           TextButton.icon(icon: const Icon(Icons.open_in_new),
             label: const Text('Open original scan'),
@@ -204,19 +219,15 @@ Future<List<int>> _loadDcIndex() async {
   return pages;
 }
 
-Future<Uint8List> _loadDcPage(int page) async {
-  final first = 17 + ((page - 17) ~/ 8) * 8;
-  final data = await rootBundle.load('assets/dc1921/pages-$first.zip');
-  final archive = ZipDecoder().decodeBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
-  final file = archive.files.firstWhere((f) => f.name == '$page.png');
-  return Uint8List.fromList(file.content);
-}
-
 class HistoricalDcPageReader extends StatefulWidget {
-  const HistoricalDcPageReader({super.key, required this.startPage, required this.label, this.section});
+  const HistoricalDcPageReader({super.key, required this.startPage, required this.label,
+    this.section, this.sectionPages, this.corpus, this.scanCache});
   final int startPage;
   final String label;
   final int? section;
+  final List<int>? sectionPages;
+  final Future<HistoricalDcCorpus>? corpus;
+  final HistoricalScanCache? scanCache;
 
   @override
   State<HistoricalDcPageReader> createState() => _HistoricalDcPageReaderState();
@@ -224,94 +235,152 @@ class HistoricalDcPageReader extends StatefulWidget {
 
 class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
   late int page = widget.startPage;
-  Future<Uint8List>? _image;
-  List<String>? get _verses => historicalDcText[widget.section];
-  late bool _showText = _verses != null;
-  final _textScroll = ScrollController(keepScrollOffset: true);
+  late final HistoricalScanCache _scanCache = widget.scanCache ?? HistoricalScanCache();
+  Future<Uint8List?>? _image;
+  late int? section = widget.section;
+  late bool _showText = section != null;
+  late Future<HistoricalDcCorpus> _corpus = widget.corpus ?? HistoricalDcCorpus.load();
+  final _textScroll = ScrollController(keepScrollOffset: false);
+
+  String get _label => section == 137 ? 'Official Declaration 1'
+      : section == null ? widget.label : 'Section $section';
+  bool get _canPrevious => widget.sectionPages != null && section != null && section! > 1;
+  bool get _canNext => widget.sectionPages != null && section != null && section! < 137;
+  void _sectionMove(int step) {
+    final pages = widget.sectionPages;
+    if (pages == null || section == null) return;
+    final next = section! + step;
+    if (next < 1 || next > pages.length) return;
+    if (_textScroll.hasClients) _textScroll.jumpTo(0);
+    setState(() {
+      section = next;
+      page = pages[next - 1];
+      _image = null;
+    });
+  }
 
   @override
   void dispose() {
     _textScroll.dispose();
+    _scanCache.dispose();
     super.dispose();
   }
   void _move(int next) => setState(() {
-    page = next.clamp(17, 273);
-    _image = _loadDcPage(page);
+    final direction = next < page ? -1 : 1;
+    page = next.clamp(HistoricalScanCache.firstPage, HistoricalScanCache.lastPage);
+    _image = _scanCache.page(page, direction: direction);
   });
+
+  void _retryPage() {
+    _scanCache.invalidate(page);
+    _move(page);
+  }
+
+  Widget _reading(HistoricalDcReading reading) => ChapterSwipe(
+    onPrevious: _canPrevious ? () => _sectionMove(-1) : null,
+    onNext: _canNext ? () => _sectionMove(1) : null,
+    child: SelectionArea(child: ListView.builder(
+      key: ValueKey('historical-dc-text-$section'),
+      controller: _textScroll,
+      cacheExtent: 700,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      itemCount: reading.paragraphs.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Text(reading.proofread
+                ? '1921 edition · 1923 printing\nProofread historical text. Original headings and footnotes are in the scan.'
+                : '1921 edition · 1923 printing\nReadable scan transcription; OCR may contain errors. Marked verses need additional review. Original scan is authoritative.'),
+          );
+        }
+        final v = index - 1;
+        return Padding(
+          key: ValueKey('dc-$section-$index'),
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text.rich(TextSpan(
+            style: const TextStyle(fontSize: 18, height: 1.55, fontFamily: 'Georgia'),
+            children: [
+              if (reading.numbered)
+                TextSpan(text: '$index  ', style: TextStyle(fontWeight: FontWeight.w800,
+                    color: Theme.of(context).colorScheme.primary)),
+              TextSpan(text: reading.paragraphs[v]),
+              if (reading.review.contains(index))
+                TextSpan(text: '  [Check scan]', style: TextStyle(fontSize: 12,
+                    fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.secondary)),
+            ],
+          )),
+        );
+      },
+    )),
+  );
+
+  Widget _textBody() {
+    final proofread = historicalDcText[section];
+    if (proofread != null) {
+      return _reading(HistoricalDcReading(proofread, const {}, proofread: true));
+    }
+    return FutureBuilder<HistoricalDcCorpus>(
+      future: _corpus,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: FilledButton(onPressed: () => setState(() {
+              _corpus = HistoricalDcCorpus.retry();
+            }), child: const Text('Retry readable text')));
+        }
+        final reading = section == null ? null : snapshot.data?.reading(section!);
+        if (reading == null) return const Center(child: CircularProgressIndicator());
+        return _reading(reading);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.label)),
+    appBar: AppBar(title: Text(_label)),
     body: SafeArea(child: Column(children: [
-      if (_verses != null)
+      if (section != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
-            ChoiceChip(
-              label: const Text('Text'),
-              selected: _showText,
-              onSelected: (_) => setState(() => _showText = true),
-            ),
-            ChoiceChip(
-              label: const Text('Original scan'),
-              selected: !_showText,
-              onSelected: (_) => setState(() => _showText = false),
-            ),
+            ChoiceChip(label: const Text('Text'), selected: _showText,
+              onSelected: (_) => setState(() => _showText = true)),
+            ChoiceChip(label: const Text('Original scan'), selected: !_showText,
+              onSelected: (_) => setState(() => _showText = false)),
           ]),
-        )
-      else
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Text('Readable text not yet proofread · original scan',
-            textAlign: TextAlign.center),
         ),
-      if (_showText && _verses != null)
-        Expanded(child: ListView.builder(
-          key: const PageStorageKey('historical-dc-text'),
-          controller: _textScroll,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          itemCount: _verses!.length + 1,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return const Padding(
-                padding: EdgeInsets.only(bottom: 24),
-                child: Text('1921 edition · 1923 printing\nProofread historical verses. Original headings and footnotes are in the scan.'),
-              );
-            }
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: SelectableText.rich(TextSpan(
-                style: const TextStyle(fontSize: 18, height: 1.55, fontFamily: 'Georgia'),
-                children: [
-                  TextSpan(text: '$index  ', style: TextStyle(
-                    fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
-                  TextSpan(text: _verses![index - 1]),
-                ],
-              )),
-            );
-          },
-        ))
+      if (_showText && section != null) ...[
+        Expanded(child: _textBody()),
+        if (widget.sectionPages != null)
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            TextButton.icon(onPressed: _canPrevious ? () => _sectionMove(-1) : null,
+              icon: const Icon(Icons.chevron_left), label: const Text('Previous')),
+            TextButton.icon(onPressed: _canNext ? () => _sectionMove(1) : null,
+              icon: const Icon(Icons.chevron_right), label: const Text('Next')),
+          ]),
+      ]
       else ...[
       Padding(padding: const EdgeInsets.symmetric(vertical: 6),
         child: Text('1921 edition · printed page ${page - 16}')),
-      Expanded(child: FutureBuilder<Uint8List>(
-        future: _image ??= _loadDcPage(page),
+      Expanded(child: FutureBuilder<Uint8List?>(
+        key: ValueKey(page),
+        future: _image ??= _scanCache.page(page),
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError || snap.data == null) {
-            return Center(child: FilledButton(onPressed: () => _move(page),
+            return Center(child: FilledButton(onPressed: _retryPage,
               child: const Text('Retry loading page')));
           }
           return InteractiveViewer(
             key: ValueKey(page), maxScale: 5,
-            child: Center(child: Image.memory(snap.data!, fit: BoxFit.contain,
+            child: Center(child: Image.memory(snap.data!, key: ValueKey(page), fit: BoxFit.contain,
               semanticLabel: 'Historical printed page ${page - 16}',
               frameBuilder: (context, child, frame, synchronous) =>
                   synchronous || frame != null ? child : const Center(child: CircularProgressIndicator()),
               errorBuilder: (context, error, stack) => Center(child: FilledButton(
-                onPressed: () => _move(page), child: const Text('Retry loading page'))))),
+                onPressed: _retryPage, child: const Text('Retry loading page'))))),
           );
         },
       )),

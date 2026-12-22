@@ -184,6 +184,8 @@ void main() {
     await capture('Mastery-Flashcards-Actual');
     await tapText('Flip card');
     expect(find.text(flash.reference), findsOneWidget);
+    expect(find.text(verse(flash)), findsOneWidget);
+    await capture('Mastery-Flashcards-Back-Actual');
     await tapText('I know it');
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -242,5 +244,128 @@ void main() {
     await tapText('I know it');
     expect(find.text('Moses 7:18'), findsOneWidget);
     expect(find.text(verse(nextMoses)), findsNothing);
+  });
+
+  testWidgets('Flashcards rotate real faces, gate grading, scroll long answers, and respect reduced motion',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 720);
+    addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+    final input = await tester.runAsync(() async =>
+      (await BibleData.load(), await ScriptureText.load()));
+    final data = input!.$1;
+    final texts = input.$2;
+    final long = masteryPassages.singleWhere(
+      (p) => p.reference == 'Joseph Smith—History 1:15–20');
+    final next = masteryPassages.singleWhere((p) => p.reference == 'D&C 1:30');
+    final reading = masteryReading(long, data, texts, null)!;
+    final firstVerse = '${reading.verseNumber(0)}  ${reading.verses.first}';
+    final grades = <(String, bool)>[];
+    const rotationKey = ValueKey('mastery.flashcard.rotation');
+    const tapKey = ValueKey('mastery.flashcard.tap');
+    const scrollKey = ValueKey('mastery.flashcard.face-scroll');
+
+    Future<void> mount({bool reducedMotion = false}) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: studyTheme(dark: true),
+        builder: (_, child) => MediaQuery(
+          data: MediaQueryData.fromView(tester.view).copyWith(
+            textScaler: const TextScaler.linear(1.3),
+            disableAnimations: reducedMotion),
+          child: child!),
+        home: MasterySession(mode: MasteryMode.flashcards, cards: [long, next],
+          data: data, texts: texts,
+          onGrade: (p, known) async { grades.add((p.id, known)); }),
+      ));
+      await tester.pumpAndSettle();
+    }
+    double cosine() => tester.widget<Transform>(find.byKey(rotationKey))
+      .transform.entry(0, 0);
+    double perspective() => tester.widget<Transform>(find.byKey(rotationKey))
+      .transform.entry(3, 2);
+
+    await mount();
+    expect(find.text(long.topic), findsOneWidget);
+    expect(find.text(long.reference), findsNothing);
+    expect(find.text(firstVerse), findsNothing);
+    expect(find.text('I know it'), findsNothing);
+    expect(tester.getSemantics(find.byKey(tapKey)).getSemanticsData()
+      .hasAction(ui.SemanticsAction.tap), isTrue);
+    expect(tester.widget<Semantics>(find.byKey(tapKey)).properties.label,
+      'Flashcard front');
+    expect(cosine(), closeTo(1, 0.001));
+    expect(perspective(), greaterThan(0));
+
+    // Tap the card itself and observe two sides of the edge-on point.
+    await tester.tap(find.byKey(tapKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(cosine(), allOf(greaterThan(0), lessThan(0.999)));
+    expect(find.text(long.topic), findsOneWidget);
+    expect(find.text(long.reference), findsNothing);
+    expect(find.text('I know it'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Flashcard (front|back)')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(cosine().abs(), lessThan(0.15));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(cosine(), allOf(greaterThan(0), lessThan(0.999)));
+    expect(find.text(long.topic), findsNothing);
+    expect(find.text(long.reference), findsOneWidget);
+    expect(find.text(firstVerse), findsOneWidget);
+    expect(find.text('I know it'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(cosine(), closeTo(1, 0.001));
+    expect(tester.widget<Semantics>(find.byKey(tapKey)).properties.label,
+      'Flashcard back');
+    expect(find.text('I know it'), findsOneWidget);
+    expect(find.text('Flip back'), findsOneWidget);
+    expect(grades, isEmpty);
+
+    // Long real passage scrolls inside the stable card at a larger font.
+    final scroll = find.descendant(of: find.byKey(scrollKey),
+      matching: find.byType(Scrollable));
+    final position = tester.state<ScrollableState>(scroll).position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    await tester.drag(find.byKey(scrollKey), const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(0));
+    expect(tester.takeException(), isNull);
+
+    // Flip back with the accessible button, then return to the answer.
+    await tester.ensureVisible(find.text('Flip back'));
+    await tester.tap(find.text('Flip back'));
+    await tester.pumpAndSettle();
+    expect(find.text(firstVerse), findsNothing);
+    expect(find.text(long.reference), findsNothing);
+    expect(find.text(long.topic), findsOneWidget);
+    expect(find.text('I know it'), findsNothing);
+    await tester.ensureVisible(find.text('Flip card'));
+    await tester.tap(find.text('Flip card'));
+    await tester.pumpAndSettle();
+    expect(find.text(firstVerse), findsOneWidget);
+    await tester.ensureVisible(find.text('I know it'));
+    await tester.tap(find.text('I know it'));
+    await tester.pumpAndSettle();
+    expect(grades, [(long.id, true)]);
+    expect(find.text(next.topic), findsOneWidget);
+    expect(find.text(next.reference), findsNothing);
+    expect(find.text('I know it'), findsNothing);
+    expect(cosine(), closeTo(1, 0.001));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await mount(reducedMotion: true);
+    await tester.tap(find.text('Flip card'));
+    await tester.pump();
+    expect(cosine(), closeTo(1, 0.001));
+    expect(find.text(long.reference), findsOneWidget);
+    expect(find.text('I know it'), findsOneWidget);
+    await tester.tap(find.text('Flip back'));
+    await tester.pump();
+    expect(find.text(long.reference), findsNothing);
+    expect(find.text('I know it'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

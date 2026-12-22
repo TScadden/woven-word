@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../data/bible_data.dart';
+import '../data/historical_scripture.dart';
+import '../data/scripture_connections.dart';
 import '../data/scripture_text.dart';
-import '../theme/ww_theme.dart';
+import '../widgets/scripture_connections_body.dart';
 
 typedef Passage = (int, int);
 
@@ -13,148 +15,127 @@ class ConnectionExplorer extends StatefulWidget {
     required this.texts,
     required this.translation,
     required this.start,
-  });
+    this.onReadBible,
+  }) : historicalStart = null;
+
+  const ConnectionExplorer.historical({
+    super.key,
+    required this.data,
+    required this.texts,
+    required this.translation,
+    required this.historicalStart,
+    this.onReadBible,
+  }) : start = null;
 
   final BibleData data;
   final ScriptureText texts;
   final WwTranslation translation;
-  final Passage start;
+  final Passage? start;
+  final ConnectionNode? historicalStart;
+
+  /// Abide study can open its own Bible reader; the legacy reader receives
+  /// a Bible reference as its route result instead.
+  final void Function(Passage)? onReadBible;
 
   @override
   State<ConnectionExplorer> createState() => _ConnectionExplorerState();
 }
 
 class _ConnectionExplorerState extends State<ConnectionExplorer> {
-  late final _trail = <Passage>[widget.start];
-  int _filter = 0;
+  late final _catalog = ScriptureConnectionCatalog(widget.data, widget.texts, widget.translation);
+  late final _trail = <ConnectionNode>[
+    widget.historicalStart ?? _catalog.bible(widget.start!.$1, widget.start!.$2)
+  ];
 
-  String _name(Passage p) => widget.data.refName(p.$1, p.$2);
-
-  void _visit(Passage next) {
+  void _visit(ConnectionNode node) {
     setState(() {
-      final seen = _trail.indexOf(next);
+      final seen = _trail.indexWhere((n) => n.reference == node.reference);
       if (seen < 0) {
-        _trail.add(next);
+        _trail.add(node);
       } else {
         _trail.removeRange(seen + 1, _trail.length);
       }
-      _filter = 0;
     });
   }
 
-  Widget _verse(Passage p, {bool current = false}) {
-    final verses = widget.texts.chapterVerses(widget.translation, widget.data, p.$1);
-    final available = p.$2 > 0 && p.$2 <= verses.length;
-    return Material(
-      color: current ? WwColors.surfaceHigh : WwColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: current ? null : () => _visit(p),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(children: [
-                Expanded(child: Text(_name(p), style: const TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w600, color: WwColors.goldBright))),
-                if (!current) const Icon(Icons.chevron_right, color: WwColors.mutedOnDark),
-              ]),
-              const SizedBox(height: 8),
-              Text(available ? verses[p.$2 - 1] : 'Verse text unavailable',
-                  textDirection: widget.translation.isRtl ? TextDirection.rtl : null,
-                  style: WwType.readerBody.copyWith(
-                      fontSize: current ? 21 : 17, color: WwColors.navInk)),
-              if (current) ...[
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  icon: const Icon(Icons.menu_book_outlined),
-                  label: const Text('Read in chapter'),
-                  onPressed: () => Navigator.pop(context, p),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+  void _back() {
+    if (_trail.length > 1) {
+      setState(() => _trail.removeLast());
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
+  void _read(ConnectionNode node) {
+    final bible = node.bible;
+    if (bible == null) {
+      openHistoricalConnectionVerse(context, node);
+    } else if (widget.onReadBible != null) {
+      widget.onReadBible!(bible);
+    } else {
+      Navigator.pop(context, bible);
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final p = _trail.last;
-    final data = widget.data;
-    final links = data.verseConnections(p.$1, p.$2);
-    final targets = <Passage>[
-      for (final link in links)
-        if (_filter == 0 || (data.chapters[link[0]].b < 39 ? 1 : 2) == _filter)
-          (link[0], link[1]),
-    ];
-    const labels = ['All', 'Old Testament', 'New Testament'];
-    return PopScope<Passage>(
-      canPop: _trail.length == 1,
-      onPopInvokedWithResult: (popped, result) {
-        if (!popped && _trail.length > 1) _visit(_trail[_trail.length - 2]);
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Connections'),
-          actions: [
-            IconButton(tooltip: 'Close explorer', icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context)),
-          ],
-        ),
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: ListView.builder(
-                key: ValueKey(p),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                itemCount: targets.length + 1,
-                itemBuilder: (context, index) {
-                  if (index > 0) {
-                    return Padding(padding: const EdgeInsets.only(top: 12),
-                        child: _verse(targets[index - 1]));
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_trail.length > 1)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          reverse: true,
-                          child: Row(children: [
-                            for (final step in _trail) ...[
-                              TextButton(onPressed: () => _visit(step), child: Text(_name(step))),
-                              if (step != p) const Icon(Icons.chevron_right, size: 16),
-                            ],
-                          ]),
-                        ),
-                      _verse(p, current: true),
-                      const SizedBox(height: 22),
-                      Text('${targets.length} linked verses', style: WwType.controlLabel),
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 8, children: [
-                        for (var i = 0; i < labels.length; i++)
-                          ChoiceChip(
-                            selected: _filter == i,
-                            label: Text(labels[i]),
-                            onSelected: (_) => setState(() => _filter = i),
-                          ),
-                      ]),
-                      if (targets.isEmpty)
-                        const Padding(padding: EdgeInsets.only(top: 16),
-                            child: Text('No connections in this selection.')),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => PopScope<Passage>(
+    canPop: _trail.length == 1,
+    onPopInvokedWithResult: (popped, result) {
+      if (!popped && _trail.length > 1) _back();
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Connections'),
+        leading: IconButton(tooltip: 'Previous passage', onPressed: _back,
+          icon: const Icon(Icons.arrow_back_rounded)),
+        actions: [
+          IconButton(tooltip: 'Close explorer', icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(context)),
+        ],
       ),
-    );
-  }
+      body: SafeArea(child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(children: [
+          if (_trail.length > 1)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal, reverse: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(children: [
+                for (var i = 0; i < _trail.length; i++) ...[
+                  TextButton(onPressed: () => _visit(_trail[i]),
+                      child: Text(_trail[i].reference)),
+                  if (i < _trail.length - 1) const Icon(Icons.chevron_right, size: 16),
+                ]
+              ]),
+            ),
+          Expanded(child: ScriptureConnectionsBody(
+            catalog: _catalog, center: _trail.last, onExplore: _visit, onRead: _read,
+          )),
+        ]),
+      ))),
+    ),
+  );
+}
+
+/// Historical connections deliberately open only their verified passage,
+/// without making any claim that the entire modern volume is bundled.
+void openHistoricalConnectionVerse(BuildContext context, ConnectionNode node) {
+  Navigator.push<void>(context, MaterialPageRoute(builder: (context) => Scaffold(
+    appBar: AppBar(title: Text(node.reference)),
+    body: SafeArea(child: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(node.volume.edition, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 18),
+        for (final verse in node.verses)
+          Padding(padding: const EdgeInsets.only(bottom: 16),
+            child: SelectableText(verse,
+              style: const TextStyle(fontFamily: 'Georgia', fontSize: 20, height: 1.5))),
+        if (node.volume == ConnectionVolume.mormon)
+          const Text(historicalBomCredit),
+        if (node.volume == ConnectionVolume.dc)
+          const Text('1921 edition, 1923 printing. Verified historical passage; wording may differ from newer editions.'),
+      ],
+    )),
+  )));
 }

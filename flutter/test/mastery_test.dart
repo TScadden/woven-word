@@ -252,7 +252,7 @@ void main() {
     tester.view.physicalSize = const Size(360, 720);
     addTearDown(tester.view.reset);
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
+    try {
     final input = await tester.runAsync(() async =>
       (await BibleData.load(), await ScriptureText.load()));
     final data = input!.$1;
@@ -382,5 +382,8 @@ void main() {
     expect(find.text(long.reference), findsNothing);
     expect(find.text('I know it'), findsNothing);
     expect(tester.takeException(), isNull);
+    } finally {
+      semantics.dispose();
+    }
   });
 }

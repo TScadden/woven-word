@@ -465,8 +465,10 @@ class _MasterySessionState extends State<MasterySession>
                     container: true,
                     button: true,
                     enabled: canFlip,
-                    label: back ? 'Flashcard back' : 'Flashcard front',
-                    hint: back ? 'Flip back to the topic' : 'Flip for the reference and passage',
+                    // The moving face is deliberately unavailable to both
+                    // assistive technology and tap interaction until settled.
+                    label: _flipping ? null : (back ? 'Flashcard back' : 'Flashcard front'),
+                    hint: _flipping ? null : (back ? 'Flip back to the topic' : 'Flip for the reference and passage'),
                     onTap: canFlip ? _flipCard : null,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,

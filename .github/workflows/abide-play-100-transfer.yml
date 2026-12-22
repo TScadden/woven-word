@@ -16,15 +16,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          gh api repos/TScadden/woven-word/actions/runs/50948234699 | jq -e '.head_sha == "314c1522fcbda3b0919205d9337f27568f88eb33" and .conclusion == "success"' >/dev/null
-          gh api repos/TScadden/woven-word/actions/artifacts/17502050488 | jq -e '.name == "abide-play-testing-100" and .expired == false and .digest == "sha256:463361cab791226fc51f6a11668133d098b4b04b9d7be75fb156ab40657f69a6"' >/dev/null
-          gh api repos/TScadden/woven-word/actions/artifacts/17502050488/zip > abide-original.zip
-          echo "463361cab791226fc51f6a11668133d098b4b04b9d7be75fb156ab40657f69a6  abide-original.zip" | sha256sum -c -
+          gh api repos/TScadden/woven-word/actions/runs/50972692035 | jq -e '.head_sha == "d6249b75b1bc46eaf2a55afd53bd8e074130c99d" and .conclusion == "success"' >/dev/null
+          gh api repos/TScadden/woven-word/actions/artifacts/17512906769 | jq -e '.name == "abide-play-testing-101" and .expired == false and .digest == "sha256:d41fd0e8ee45ec86a9d8543c553114b315f81a5a9ff6ad3116396c2732985125"' >/dev/null
+          gh api repos/TScadden/woven-word/actions/artifacts/17512906769/zip > abide-original.zip
+          echo "d41fd0e8ee45ec86a9d8543c553114b315f81a5a9ff6ad3116396c2732985125  abide-original.zip" | sha256sum -c -
           split -b 24m -d -a 1 abide-original.zip Part-
           test -f Part-0 && test -f Part-1 && test -f Part-2 && test ! -f Part-3
       - uses: actions/upload-artifact@v4
-        with: { name: abide-100-part-0, path: Part-0, compression-level: 0, if-no-files-found: error }
+        with: { name: abide-101-part-0, path: Part-0, compression-level: 0, if-no-files-found: error }
       - uses: actions/upload-artifact@v4
-        with: { name: abide-100-part-1, path: Part-1, compression-level: 0, if-no-files-found: error }
+        with: { name: abide-101-part-1, path: Part-1, compression-level: 0, if-no-files-found: error }
       - uses: actions/upload-artifact@v4
-        with: { name: abide-100-part-2, path: Part-2, compression-level: 0, if-no-files-found: error }
+        with: { name: abide-101-part-2, path: Part-2, compression-level: 0, if-no-files-found: error }

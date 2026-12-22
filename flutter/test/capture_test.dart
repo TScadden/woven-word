@@ -13,6 +13,7 @@ import 'package:woven_word/screens/study_path.dart';
 import 'package:woven_word/data/user_data.dart';
 import 'package:woven_word/screens/notebook.dart';
 import 'package:woven_word/screens/daily_home.dart';
+import 'package:woven_word/screens/study_settings.dart';
 import 'package:woven_word/screens/daily_reader.dart';
 
 void main() {
@@ -272,10 +273,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Study notebook'), findsOneWidget);
     await save('My-Profile');
-    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
-      key: UniqueKey(), debugShowCheckedModeBanner: false, theme: studyTheme(dark: true),
-      home: DailyHome(data: data, texts: input.$2, store: store, prefs: prefs),
-    )));
+    await tester.pumpWidget(RepaintBoundary(key: key, child: ValueListenableBuilder<bool>(
+      valueListenable: darkStudy, builder: (_, dark, child) => MaterialApp(
+        debugShowCheckedModeBanner: false, theme: studyTheme(dark: dark),
+        home: DailyHome(data: data, texts: input.$2, store: store, prefs: prefs),
+      ))));
     await tester.pumpAndSettle();
     await save('Dark-Study');
     await tester.tap(find.byIcon(Icons.ac_unit).first);
@@ -285,9 +287,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
+    await save('Bubbles-Dark');
     await tester.tap(find.text('Light'));
     await tester.pumpAndSettle();
     expect(prefs.getBool('study.dark'), false);
+    await save('Bubbles-Light');
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(prefs.getBool('study.dark'), true);

@@ -55,7 +55,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Open this address in your browser'), findsOneWidget);
       expect(find.text(studentLessonUrl(year, n)), findsOneWidget);
-      await tester.pageBack();
+      await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       await tester.tap(find.text('MARK COMPLETE'));
       await tester.pumpAndSettle();

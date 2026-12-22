@@ -9,7 +9,7 @@ import '../data/mastery_data.dart';
 import '../data/scripture_text.dart';
 
 enum MasteryMode {
-  memorize('Memorize', 'Read, hide, and recite', Icons.psychology_rounded, Color(0xff1677b9)),
+  memorize('Memorize', 'Recite the verse, then reveal', Icons.psychology_rounded, Color(0xff1677b9)),
   quiz('Quiz', 'Match the topic to its reference', Icons.quiz_rounded, Color(0xff7955ba)),
   flashcards('Flashcards', 'Flip, review, and mark what you know', Icons.style_rounded, Color(0xff21846b));
 
@@ -29,6 +29,16 @@ enum MasteryMode {
     MasteryMode.quiz => const Color(0xff382855),
     MasteryMode.flashcards => const Color(0xff0c4541),
   };
+}
+
+/// Shuffle without creating duplicates or mutating the canonical source.
+List<MasteryPassage> shuffledMasteryDeck(List<MasteryPassage> deck,
+    Set<String> known, MasteryMode mode, {Random? random}) {
+  final rng = random ?? Random();
+  if (mode == MasteryMode.quiz) return [...deck]..shuffle(rng);
+  final unfamiliar = deck.where((p) => !known.contains(p.id)).toList()..shuffle(rng);
+  final familiar = deck.where((p) => known.contains(p.id)).toList()..shuffle(rng);
+  return [...unfamiliar, ...familiar];
 }
 
 Future<void> openMasterySource(BuildContext context) async {
@@ -82,9 +92,7 @@ class _MasteryScreenState extends State<MasteryScreen> {
   }
 
   Future<void> start(MasteryMode mode) async {
-    // Preserve canonical order within each group; unfamiliar cards first.
-    final cards = [...deck.where((p) => !known.contains(p.id)),
-      ...deck.where((p) => known.contains(p.id))];
+    final cards = shuffledMasteryDeck(deck, known, mode);
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
       MasterySession(mode: mode, cards: cards, data: widget.data,
         texts: widget.texts, onGrade: grade)));
@@ -223,9 +231,9 @@ class _MasterySessionState extends State<MasterySession> {
   @override
   void initState() {
     super.initState();
-    revealed = widget.mode == MasteryMode.memorize;
+    revealed = false;
     if (quiz) chooseOptions();
-    if (!quiz && current.course == MasteryCourse.mormon) {
+    if (current.course == MasteryCourse.mormon) {
       loadingBom = true;
       loadBom();
     }
@@ -250,7 +258,7 @@ class _MasterySessionState extends State<MasterySession> {
       finished = true;
     } else {
       index++;
-      revealed = widget.mode == MasteryMode.memorize;
+      revealed = false;
       answer = null;
       if (quiz) chooseOptions();
     }
@@ -331,7 +339,7 @@ class _MasterySessionState extends State<MasterySession> {
         icon: const Icon(Icons.open_in_new), label: const Text('Open official reference list')),
     ] else ...[
       Text(reading.edition, style: const TextStyle(fontWeight: FontWeight.w700)),
-      if (current.course == MasteryCourse.mormon || current.course == MasteryCourse.covenants)
+      if (reading.edition != 'King James Version')
         const Text('Historical wording may differ from current editions.'),
       const SizedBox(height: 12),
       for (var i = 0; i < reading.verses.length; i++)
@@ -353,16 +361,18 @@ class _MasterySessionState extends State<MasterySession> {
             boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 3))]),
             child: Icon(widget.mode.icon, color: Colors.white, size: 25)),
           const SizedBox(width: 8),
-          Expanded(child: Text(flashcards ? 'RECALL THE REFERENCE' : 'READ & RECITE',
+          Expanded(child: Text(flashcards ? 'RECALL THE REFERENCE' : 'RECITE THE PASSAGE',
             style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1))),
         ]),
         const SizedBox(height: 18),
         Text(current.topic, style: Theme.of(context).textTheme.titleLarge
           ?.copyWith(fontWeight: FontWeight.w800, color: Colors.white)),
-        if (revealed) ...[
+        if (!flashcards || revealed) ...[
           const SizedBox(height: 15),
           Text(current.reference, style: Theme.of(context).textTheme.headlineSmall
             ?.copyWith(fontWeight: FontWeight.w900, color: Colors.white)),
+        ],
+        if (revealed) ...[
           const SizedBox(height: 10),
           ...readingWidgets(reading),
         ] else ...[
@@ -372,7 +382,7 @@ class _MasterySessionState extends State<MasterySession> {
               boxShadow: [BoxShadow(color: widget.mode.depth, offset: const Offset(0, 6))]),
             child: const Icon(Icons.visibility_off_rounded, size: 49, color: Colors.white))),
           const SizedBox(height: 12),
-          const Center(child: Text('Try to recall it before revealing.')),
+          Center(child: Text(flashcards ? 'Recall the reference before flipping.' : 'Recite the scripture before revealing.')),
         ],
       ]),
       const SizedBox(height: 25),
@@ -424,6 +434,8 @@ class _MasterySessionState extends State<MasterySession> {
           style: const TextStyle(fontWeight: FontWeight.w900)),
         const SizedBox(height: 5),
         Text(current.reference), Text(current.topic),
+        const SizedBox(height: 12),
+        ...readingWidgets(masteryReading(current, widget.data, widget.texts, bom)),
       ]),
       const SizedBox(height: 19),
       bubbleAction(index + 1 == total ? 'See results' : 'Next question', next, primary: true),

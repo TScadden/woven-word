@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -16,6 +17,23 @@ import 'package:woven_word/screens/mastery_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('session shuffle preserves all cards, prioritizes unfamiliar practice, and varies quiz order', () {
+    final deck = masteryPassages.where((p) => p.course == MasteryCourse.old).toList();
+    final known = deck.take(4).map((p) => p.id).toSet();
+    final quizA = shuffledMasteryDeck(deck, known, MasteryMode.quiz, random: Random(1));
+    final quizB = shuffledMasteryDeck(deck, known, MasteryMode.quiz, random: Random(2));
+    expect(quizA.map((p) => p.id).toSet(), deck.map((p) => p.id).toSet());
+    expect(quizA, isNot(orderedEquals(quizB)));
+    expect(quizA, isNot(orderedEquals(deck)));
+    for (final mode in [MasteryMode.memorize, MasteryMode.flashcards]) {
+      final cards = shuffledMasteryDeck(deck, known, mode, random: Random(3));
+      expect(cards.length, 24);
+      expect(cards.map((p) => p.id).toSet().length, 24);
+      expect(cards.take(20).every((p) => !known.contains(p.id)), isTrue);
+      expect(cards.skip(20).every((p) => known.contains(p.id)), isTrue);
+    }
+  });
 
   testWidgets('actual Mastery navigation, modes, progress, profile isolation and captures', (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -42,7 +60,23 @@ void main() {
     for (final c in MasteryCourse.values) {
       expect(masteryPassages.where((p) => p.course == c).length, 24);
     }
-    expect(masteryPassages.where((p) => masteryReading(p, data, texts, bom) != null).length, 72);
+    expect(masteryPassages.where((p) => masteryReading(p, data, texts, bom) != null).length, 96);
+    final moses = masteryReading(masteryPassages.singleWhere(
+      (p) => p.reference == 'Moses 1:39'), data, texts, bom)!;
+    expect(moses.edition, 'Pearl of Great Price · 1902 edition');
+    expect(moses.verseNumber(0), 39);
+    expect(moses.verses.single, contains('immortality and eternal life of man.'));
+    for (final p in masteryPassages) {
+      final reading = masteryReading(p, data, texts, bom)!;
+      expect(reading.verses.every((v) => v.trim().isNotEmpty), isTrue,
+        reason: p.reference);
+      if (p.reference == 'D&C 121:36, 41–42') continue;
+      final match = RegExp(r':(\d+)(?:[–-](\d+))?$').firstMatch(p.reference)!;
+      final first = int.parse(match.group(1)!);
+      final last = int.parse(match.group(2) ?? match.group(1)!);
+      expect(reading.verseNumber(0), first);
+      expect(reading.verses.length, last - first + 1, reason: p.reference);
+    }
     for (final ref in ['D&C 1:30', 'D&C 1:37–38', 'D&C 89:18–21', 'D&C 121:36, 41–42']) {
       final p = masteryPassages.singleWhere((p) => p.reference == ref);
       final reading = masteryReading(p, data, texts, bom)!;
@@ -90,33 +124,50 @@ void main() {
     expect(find.text('0 / 24'), findsOneWidget);
     await capture('Mastery-Hub-Actual');
 
+    List<MasteryPassage> cards() => tester.widget<MasterySession>(
+      find.byType(MasterySession)).cards;
+    String verse(MasteryPassage p) {
+      final reading = masteryReading(p, data, texts, bom)!;
+      return '${reading.verseNumber(0)}  ${reading.verses.first}';
+    }
+
     await tapText('Memorize');
-    expect(find.text('Matthew 5:14–16'), findsOneWidget);
-    expect(find.textContaining('Ye are the light'), findsOneWidget);
+    final firstCard = cards().first;
+    final nextCard = cards()[1];
+    expect(find.text(firstCard.reference), findsOneWidget);
+    expect(find.text(verse(firstCard)), findsNothing);
+    expect(find.text('I know it'), findsNothing);
     await capture('Mastery-Memorize-Actual');
-    await tapText('Hide answer');
-    expect(find.textContaining('Ye are the light'), findsNothing);
     await tapText('Reveal answer');
-    expect(find.textContaining('Ye are the light'), findsOneWidget);
+    expect(find.text(verse(firstCard)), findsOneWidget);
+    await capture('Mastery-Memorize-Revealed-Actual');
+    await tapText('Hide answer');
+    expect(find.text(verse(firstCard)), findsNothing);
+    await tapText('Reveal answer');
+    expect(find.text(verse(firstCard)), findsOneWidget);
     await tapText('I know it');
-    expect(find.text('Matthew 11:28–30'), findsOneWidget);
+    expect(find.text(nextCard.reference), findsOneWidget);
+    expect(find.text(verse(nextCard)), findsNothing);
+    expect(find.text('Reveal answer'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('1 / 24'), findsOneWidget);
     expect(prefs.getStringList('mastery.known.${Uri.encodeComponent(store.data.activeProfileId)}'),
-      contains('newTestament:Matthew 5:14–16'));
+      contains(firstCard.id));
 
     await tapText('Quiz');
-    expect(find.text('Finding rest with Christ'), findsOneWidget);
+    final questions = cards();
+    expect(find.text(questions.first.topic), findsOneWidget);
+    expect(find.text(verse(questions.first)), findsNothing);
     await capture('Mastery-Quiz-Actual');
-    await tapText('Matthew 11:28–30');
+    await tapText(questions.first.reference);
     expect(find.text('Correct!'), findsOneWidget);
+    expect(find.text(verse(questions.first)), findsOneWidget);
     for (var i = 1; i < 10; i++) {
       await tapText('Next question');
       final choices = tester.widgetList<OutlinedButton>(find.byType(OutlinedButton)).toList();
-      final expected = masteryPassages.where((p) => p.course == MasteryCourse.newTestament).toList()[i + 1];
-      // Deliberately answer the remaining questions incorrectly.
-      final wrong = choices.firstWhere((b) => (b.child as Text).data != expected.reference);
+      final wrong = choices.firstWhere((b) => (b.child as Text).data != questions[i].reference);
+      await tester.ensureVisible(find.byWidget(wrong));
       await tester.tap(find.byWidget(wrong));
       await tester.pumpAndSettle();
       expect(find.text('Not quite. The answer is:'), findsOneWidget);
@@ -126,10 +177,11 @@ void main() {
     await tapText('Back to Mastery');
 
     await tapText('Flashcards');
-    expect(find.text('Matthew 11:28–30'), findsNothing);
+    final flash = cards().first;
+    expect(find.text(flash.reference), findsNothing);
     await capture('Mastery-Flashcards-Actual');
     await tapText('Flip card');
-    expect(find.text('Matthew 11:28–30'), findsOneWidget);
+    expect(find.text(flash.reference), findsOneWidget);
     await tapText('I know it');
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -137,7 +189,10 @@ void main() {
 
     await tapText('Doctrine & Covenants');
     await tapText('Memorize');
-    expect(find.text('Reference practice · passage text not bundled'), findsOneWidget);
+    final dc = cards().first;
+    expect(find.text(verse(dc)), findsNothing);
+    await tapText('Reveal answer');
+    expect(find.text(verse(dc)), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -162,5 +217,28 @@ void main() {
     await tapText('Flashcards');
     await tapText('Flip card');
     expect(tester.takeException(), isNull);
+
+    // Reproduce the reported first Moses card directly: real verse is hidden
+    // initially, then revealed offline with the historical edition label.
+    final mosesCard = masteryPassages.singleWhere((p) => p.reference == 'Moses 1:39');
+    final nextMoses = masteryPassages.singleWhere((p) => p.reference == 'Moses 7:18');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: studyTheme(dark: true),
+      home: MasterySession(mode: MasteryMode.memorize, cards: [mosesCard, nextMoses],
+        data: data, texts: texts, onGrade: (_, _) async {}),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Moses 1:39'), findsOneWidget);
+    expect(find.text(verse(mosesCard)), findsNothing);
+    await capture('Mastery-Moses-Hidden-Actual');
+    await tapText('Reveal answer');
+    expect(find.text(verse(mosesCard)), findsOneWidget);
+    expect(find.text('Pearl of Great Price · 1902 edition'), findsOneWidget);
+    await capture('Mastery-Moses-Revealed-Actual');
+    await tapText('I know it');
+    expect(find.text('Moses 7:18'), findsOneWidget);
+    expect(find.text(verse(nextMoses)), findsNothing);
   });
 }

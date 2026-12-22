@@ -1,6 +1,7 @@
 import 'bible_data.dart';
 import 'historical_scripture.dart';
 import 'historical_dc_text.dart';
+import 'mastery_historical_passages.dart';
 import 'scripture_text.dart';
 
 enum MasteryCourse {
@@ -135,8 +136,21 @@ class MasteryReading {
 
 MasteryReading? masteryReading(MasteryPassage passage, BibleData data,
     ScriptureText texts, HistoricalScripture? bom) {
-  // Only use whole, manually verified 1921-edition sections. Never
-  // synthesize missing verses or silently load the modern edition.
+  // Prefer individually verified historical passage bodies. These do not
+  // imply that the rest of their chapters have been transcribed.
+  final historical = masteryHistoricalPassages[passage.reference];
+  if (historical != null) {
+    final range = RegExp(r':(\d+)(?:[–-](\d+))?$').firstMatch(passage.reference)!;
+    final first = int.parse(range.group(1)!);
+    final last = int.parse(range.group(2) ?? range.group(1)!);
+    if (historical.length != last - first + 1) return null;
+    final edition = passage.reference.startsWith('D&C ')
+        ? 'Doctrine & Covenants · 1921 edition'
+        : 'Pearl of Great Price · 1902 edition';
+    return MasteryReading(historical, first, edition);
+  }
+  // Remaining D&C references use verified complete historical sections.
+  // Never synthesize missing verses or silently load the modern edition.
   if (passage.course == MasteryCourse.covenants) {
     if (passage.reference == 'D&C 121:36, 41–42') {
       final section = historicalDcText[121];

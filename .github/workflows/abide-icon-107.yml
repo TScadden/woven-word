@@ -1,4 +1,4 @@
-name: Verify and sign Abide 107 adaptive launcher icon (no publish)
+name: Verify and sign Abide 107 adaptive icon and mastery fixes (no publish)
 on:
   push:
     branches: [rusty/abide-icon-107]

@@ -160,9 +160,11 @@ class _HistoricalDcSourceState extends State<HistoricalDcSource> {
     body: SafeArea(child: FutureBuilder<List<int>>(
       future: _index,
       builder: (context, snap) {
-        if (snap.hasError) return Center(child: FilledButton(
-          onPressed: () => setState(() => _index = _loadDcIndex()),
-          child: const Text('Retry loading edition')));
+        if (snap.hasError) {
+          return Center(child: FilledButton(
+            onPressed: () => setState(() => _index = _loadDcIndex()),
+            child: const Text('Retry loading edition')));
+        }
         final pages = snap.data;
         if (pages == null) return const Center(child: CircularProgressIndicator());
         void open(int index) => Navigator.push<void>(context, MaterialPageRoute(

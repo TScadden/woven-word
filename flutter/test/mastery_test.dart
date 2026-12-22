@@ -146,7 +146,8 @@ void main() {
 
     tester.view.physicalSize = const Size(360, 720);
     await mount(dark: false, scale: 1.3);
-    await tester.ensureVisible(find.text('Flashcards'));
+    await tester.scrollUntilVisible(find.text('Flashcards'), 160,
+      scrollable: find.descendant(of: find.byType(MasteryScreen), matching: find.byType(Scrollable)));
     expect(tester.takeException(), isNull);
     await tapText('Flashcards');
     await tapText('Flip card');

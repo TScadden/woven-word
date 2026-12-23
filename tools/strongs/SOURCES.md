@@ -21,3 +21,18 @@
 - Lexical definitions are historical dictionary entries, not a proof of the
   meaning of a particular occurrence. Curated context is offered only for
   explicitly matched Strong's/source verse entries already in the app.
+
+English reverse index (build_english_index.py) is derived only from the same
+bundled exact-aligned KJV word tags and KJV text, after rechecking fingerprints
+and dictionary IDs. It stores up to six distinct IDs per language per exact
+English spelling, with a representative real tagged KJV verse. It is a
+related biblical word study for historical English readers, never a claim
+about original Hebrew or Greek of the Book of Mormon or D&C.
+
+Development/build preparation (before Flutter pub/test/build): run
+`python3 tools/strongs/build_english_index.py` from the repository and
+`python3 tools/strongs/verify_english_index.py`.
+This generates 128 deterministic gzip shards (cached by word hash at runtime);
+the pinned SHA-256 list verifies canonical JSON bytes independent of gzip header or compressor version. Build 110 CI always
+generates and verifies the index before packaging. These generated shards
+are intentionally ignored in Git, not their sources or checksum manifest.

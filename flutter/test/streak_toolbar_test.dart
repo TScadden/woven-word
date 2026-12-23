@@ -94,7 +94,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StreakScreen), findsOneWidget);
     expect(find.text('Your streak'), findsOneWidget);
-    expect(find.textContaining('freezes available'), findsOneWidget);
+    expect(find.text('1 freeze available'), findsOneWidget);
+    expect(find.text('1 starter · 0 earned · 0 used'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byTooltip('2-day streak'), findsOneWidget);

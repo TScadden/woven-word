@@ -73,12 +73,13 @@ class StudyNotebook extends StatefulWidget {
 }
 
 class _Entry {
-  const _Entry(this.title, this.text, this.note, this.save, {this.color});
+  const _Entry(this.title, this.text, this.note, this.save, {this.color, this.removeHighlight});
   final String title;
   final String text;
   final String note;
   final Future<void> Function(String) save;
   final Color? color;
+  final Future<void> Function()? removeHighlight;
 }
 
 class _StudyNotebookState extends State<StudyNotebook> {
@@ -104,7 +105,9 @@ class _StudyNotebookState extends State<StudyNotebook> {
   }
 
   Iterable<_Entry> _entries() sync* {
-    final profile = data.profiles[id];
+    final owner = id;
+    final snapshot = data;
+    final profile = snapshot.profiles[owner];
     const colors = [Color(0xffffdf88), Color(0xffb1e8a7), Color(0xffa9dcff),
       Color(0xffffbacc), Color(0xffd4baff)];
     if (profile != null) {
@@ -134,7 +137,25 @@ class _StudyNotebookState extends State<StudyNotebook> {
           attached.add(key);
           yield _Entry(_title(group.key, span.verseKey), span.anchor,
               profile.quotes[key] ?? '', (v) => saveQuote(key, v),
-              color: colors[span.color.index]);
+              color: colors[span.color.index], removeHighlight: () async {
+                if (!identical(data, snapshot) || id != owner) return;
+                final previous = profile.spans[group.key];
+                if (previous == null || !previous.contains(span)) return;
+                // Remove only the selected span, leaving all quote notes and
+                // other marks untouched (including other editions/profiles).
+                final remaining = previous.where((mark) => !identical(mark, span)).toList();
+                if (remaining.isEmpty) {
+                  profile.spans.remove(group.key);
+                } else {
+                  profile.spans[group.key] = remaining;
+                }
+                try {
+                  await widget.store.save();
+                } catch (_) {
+                  profile.spans[group.key] = previous;
+                  rethrow;
+                }
+              });
         }
       }
       for (final item in profile.quotes.entries) {
@@ -186,6 +207,27 @@ class _StudyNotebookState extends State<StudyNotebook> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save note.')));
+      }
+    }
+  }
+
+  Future<void> _removeHighlight(_Entry item) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('Remove highlight?'),
+      content: const Text('Only the highlight color will be removed. Any note will be kept.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Remove')),
+      ],
+    ));
+    if (confirmed != true || !mounted) return;
+    try {
+      await item.removeHighlight?.call();
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not remove highlight.')));
       }
     }
   }
@@ -269,6 +311,10 @@ class _StudyNotebookState extends State<StudyNotebook> {
                     Row(children: [
                       Expanded(child: Text(item.title, style: TextStyle(
                           fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary))),
+                      if (item.removeHighlight != null)
+                        IconButton(tooltip: 'Remove highlight',
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          onPressed: () => _removeHighlight(item)),
                       const Icon(Icons.edit_note_rounded, color: Color(0xff476b58)),
                     ]),
                     if (item.text.isNotEmpty) ...[

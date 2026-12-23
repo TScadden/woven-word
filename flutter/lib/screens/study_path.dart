@@ -111,7 +111,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
           onPressed: store == null ? null : () async {
             StudyFeedback.select(_haptics);
             await Navigator.push<void>(context,
-                WwPageRoute(builder: (_) => StreakScreen(_history, store)));
+                WwPageRoute(builder: (_) => StreakScreen(_history, store, today: widget.today)));
             if (mounted) setState(() {});
           },
           child: ExcludeSemantics(
@@ -262,13 +262,18 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final store = await FreezeStore.load(prefs, widget.profileId,
+          today: studyDay(_now));
+      if (!mounted) {
+        store.dispose();
+        return;
+      }
       final legacy = prefs.getStringList('cfm.slots.v1.${widget.profileId}') ?? const <String>[];
       _previousDays.addAll(legacy.map((e) => int.tryParse(e.split(':').last)).whereType<int>());
       final saved = prefs.getStringList(_key) ?? const <String>[];
-      if (!mounted) return;
       setState(() {
         _prefs = prefs;
-        _store = FreezeStore(prefs, widget.profileId);
+        _store = store;
         for (final entry in saved) {
           final parts = entry.split(':');
           final day = int.tryParse(parts.last);

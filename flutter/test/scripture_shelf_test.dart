@@ -141,7 +141,7 @@ void main() {
     await tester.tap(find.widgetWithText(ActionChip, '1').first);
     await tester.pumpAndSettle();
     expect(find.byType(HistoricalDcPageReader), findsOneWidget);
-    expect(tester.widgetList<Text>(find.byType(Text)).any((w) => w.textSpan?.toPlainText().contains('Hearken, O ye people of my church') ?? false), isTrue);
+    expect(find.textContaining('Hearken, O ye people of my church'), findsOneWidget);
     expect(historicalDcText.map((k,v) => MapEntry(k,v.length)), {1:39, 4:7, 89:21, 121:46, 136:42});
     await capture('Doctrine-and-Covenants-Text-Actual');
     await tester.tap(find.text('Original scan'));
@@ -152,7 +152,7 @@ void main() {
     expect(find.text('1921 edition · printed page 2'), findsOneWidget);
     await tester.tap(find.text('Text'));
     await tester.pumpAndSettle();
-    expect(tester.widgetList<Text>(find.byType(Text)).any((w) => w.textSpan?.toPlainText().contains('Hearken, O ye people of my church') ?? false), isTrue);
+    expect(find.textContaining('Hearken, O ye people of my church'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.runAsync(() async { await HistoricalDcCorpus.load(); });

@@ -37,21 +37,96 @@ const billingEnabled = bool.fromEnvironment('PLAY_FREEZES');
 const productId = 'streak_freeze_1';
 
 class FreezeStore extends ChangeNotifier {
-  FreezeStore(this.prefs, this.profile) {
+  FreezeStore._(this.prefs, this.profile) {
     if (billingEnabled) _connect();
   }
+
+  /// The grant marker also records the date the credit became available.
+  /// One dated event, rather than a mutable balance, is essential: rebuilding
+  /// a streak can consume the credit without ever deleting the grant marker.
+  static String starterKey(String profile) => 'freeze.starter.v1.$profile';
+
+  // SharedPreferences updates its in-process cache before the native write
+  // completes. Concurrent openings of the Study tab/connections must wait for
+  // the same durable write, and a failed write must not look like a grant.
+  static final _pending = Expando<Map<String, Future<int?>>>();
+  static final _unconfirmed = Expando<Map<String, int>>();
+
+  static Future<FreezeStore> load(
+    SharedPreferences prefs,
+    String profile, {
+    required int today,
+  }) async {
+    await _ensureStarter(prefs, profile, today);
+    return FreezeStore._(prefs, profile);
+  }
+
+  static Future<int?> _ensureStarter(
+    SharedPreferences prefs, String profile, int today,
+  ) {
+    final key = starterKey(profile);
+    final pending = _pending[prefs] ??= {};
+    final current = pending[key];
+    if (current != null) return current;
+    final unconfirmed = _unconfirmed[prefs] ??= {};
+    final retryDay = unconfirmed[key];
+    final stored = prefs.get(key);
+    // Do not recreate a corrupt existing marker: its presence is a legacy
+    // grant tombstone, and refilling it could give a second free credit.
+    if (retryDay == null && stored != null) {
+      return Future.value(stored is int && stored >= 0 ? stored : null);
+    }
+    final day = retryDay ?? today;
+    unconfirmed[key] = day;
+    final write = _saveStarter(prefs, key, day, unconfirmed);
+    pending[key] = write;
+    return write.whenComplete(() { pending.remove(key); });
+  }
+
+  static Future<int?> _saveStarter(SharedPreferences prefs, String key,
+      int day, Map<String, int> unconfirmed) async {
+    try {
+      if (await prefs.setInt(key, day)) {
+        unconfirmed.remove(key);
+        return day;
+      }
+    } catch (_) {
+      // No credit until the marker is confirmed. Retrying uses the same
+      // date even if the in-process preference cache already holds it.
+    }
+    return null;
+  }
+
   final SharedPreferences prefs;
   final String profile;
+  int? get starterDay {
+    final key = starterKey(profile);
+    if (_unconfirmed[prefs]?.containsKey(key) ?? false) return null;
+    final stored = prefs.get(key);
+    return stored is int && stored >= 0 ? stored : null;
+  }
   ProductDetails? product;
   bool busy = false;
   String status = 'Purchases unavailable in this build';
   StreamSubscription<List<PurchaseDetails>>? _sub;
   bool closed = false;
   List<int> get credits => [
+    ?starterDay,
     for (final key in prefs.getKeys())
-      if (key.startsWith('freeze.order.') && prefs.getString(key)?.split('|').first == profile)
-        int.parse(prefs.getString(key)!.split('|').last)
+      if (key.startsWith('freeze.order.'))
+        ..._purchaseCredit(key),
   ];
+
+  List<int> _purchaseCredit(String key) {
+    final value = prefs.get(key);
+    if (value is! String) return const [];
+    final separator = value.lastIndexOf('|');
+    if (separator < 0 || value.substring(0, separator) != profile) {
+      return const [];
+    }
+    final day = int.tryParse(value.substring(separator + 1));
+    return day == null ? const [] : [day];
+  }
   void _update(String message) {
     status = message;
     if (!closed) notifyListeners();
@@ -110,12 +185,13 @@ class FreezeStore extends ChangeNotifier {
 }
 
 class StreakScreen extends StatelessWidget {
-  const StreakScreen(this.days, this.store, {super.key});
+  const StreakScreen(this.days, this.store, {super.key, this.today});
   final Set<int> days;
   final FreezeStore store;
+  final DateTime? today;
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, child) {
-    final now = studyDay(DateTime.now());
+    final now = studyDay(today ?? DateTime.now());
     final s = Streak(days, now, store.credits);
     final next = 30 - s.length % 30;
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -162,8 +238,10 @@ class StreakScreen extends StatelessWidget {
           ])),
           panel(Row(children:[badge(Icons.ac_unit,blue,50),const SizedBox(width:14),
             Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text('${s.available} freezes available',style:bold.copyWith(color:Colors.white)),
-              Text('${s.earned} earned · ${s.frozen.length} used',style:const TextStyle(color:Colors.white)),
+              Text('${s.available} ${s.available == 1 ? 'freeze' : 'freezes'} available',
+                style:bold.copyWith(color:Colors.white)),
+              Text('${store.starterDay != null ? '1 starter · ' : ''}${s.earned} earned · ${s.frozen.length} used',
+                style:const TextStyle(color:Colors.white)),
             ]))]),color:const Color(0xff0879b6)),
           panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text('Next freeze in $next study ${next==1?"day":"days"}',style:bold),
@@ -181,7 +259,12 @@ class StreakScreen extends StatelessWidget {
                 const Text('+1 freeze',style:TextStyle(color:blue,fontWeight:FontWeight.w900)),
               ])),
           ])),
-          const Text('Earn one freeze every 30 study days in a streak. A freeze automatically covers one missed day without increasing your streak.'),
+          const Text('Every profile starts with one free freeze. Earn another every 30 study days in a streak. A freeze automatically covers one missed day without increasing your streak.'),
+          if (store.starterDay == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Your starter freeze could not be saved. Reopen Abide to retry.'),
+            ),
           if (store.product != null) ...[
             const SizedBox(height:14),
             FilledButton.icon(onPressed:store.busy?null:store.buy,icon:const Icon(Icons.ac_unit),

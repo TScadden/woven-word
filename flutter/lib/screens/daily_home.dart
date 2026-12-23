@@ -150,10 +150,10 @@ class _DailyHomeState extends State<DailyHome> {
     setState(() => tab = _tabHistory.removeLast());
   }
 
-  Future<void> _read(int ch, int verse, int? last) async {
+  Future<void> _read(int ch, int verse, int? last, {double? resumeFraction}) async {
     await Navigator.push<void>(context, WwPageRoute(builder: (_) => DailyReader(
       data: widget.data, texts: widget.texts, store: widget.store,
-      chapter: ch, first: verse, last: last, links: _links,
+      chapter: ch, first: verse, last: last, links: _links, resumeFraction: resumeFraction,
     )));
     if (mounted) setState(() {});
   }
@@ -231,7 +231,8 @@ class _DailyHomeState extends State<DailyHome> {
                 today: widget.studyToday)),
           TickerMode(enabled: tab == 1, child: _visitedTabs.contains(1)
             ? ScriptureShelf(key: _shelfKey, data: widget.data, texts: widget.texts,
-                read: _read, explore: _links, store: widget.store) : const SizedBox.shrink()),
+                read: _read, explore: _links, store: widget.store,
+                resumeRead: (ch, verse, fraction) => _read(ch, verse, null, resumeFraction: fraction)) : const SizedBox.shrink()),
           TickerMode(enabled: tab == 2, child: _visitedTabs.contains(2)
             ? MasteryScreen(key: ValueKey('mastery-${user.activeProfileId}'), data: widget.data,
                 texts: widget.texts, prefs: widget.prefs, profileId: user.activeProfileId)

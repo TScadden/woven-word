@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/bible_data.dart';
+import '../data/chapter_completion.dart';
+import '../data/reading_place.dart';
 import '../data/library_search.dart';
 import '../data/scripture_text.dart';
 import '../data/strongs_lookup.dart';
@@ -9,9 +11,13 @@ import '../data/study_reflections.dart';
 import '../data/tradition.dart';
 import '../data/user_data.dart';
 import '../widgets/verse_matches.dart';
+import '../widgets/chapter_completion.dart';
+import '../widgets/reading_anchor.dart';
+import '../widgets/study_bubble.dart';
 import '../widgets/chapter_swipe.dart';
 import '../widgets/reader_appearance.dart';
 import '../widgets/word_tap_text.dart';
+import '../widgets/reader_sheet.dart';
 import 'notebook.dart';
 import 'historical_reader.dart';
 
@@ -20,10 +26,11 @@ const _tints = [Color(0xffffdf88), Color(0xffb1e8a7), Color(0xffa9dcff),
 
 class ScriptureShelf extends StatefulWidget {
   const ScriptureShelf({super.key, required this.data, required this.texts,
-    required this.read, this.explore, this.store});
+    required this.read, this.explore, this.store, this.resumeRead});
   final BibleData data;
   final ScriptureText texts;
   final Future<void> Function(int, int, int?) read;
+  final Future<void> Function(int, int, double)? resumeRead;
   final void Function(int, int)? explore;
   final UserDataStore? store;
   @override
@@ -41,9 +48,20 @@ class ScriptureShelfState extends State<ScriptureShelf> {
     super.dispose();
   }
 
-  void _open(int ch, int v) {
+  void _open(int ch, int v) async {
     FocusScope.of(context).unfocus();
-    widget.read(ch, v, null);
+    await widget.read(ch, v, null);
+    if (mounted) setState(() {});
+  }
+
+  Set<String> get _completed {
+    final data = widget.store?.data;
+    return data?.completedChaptersFor(data.activeProfileId) ?? const {};
+  }
+
+  Future<void> _openHistorical(Widget page) async {
+    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
+    if (mounted) setState(() {});
   }
 
   void _volume(bool isOld) => setState(() => old = isOld);
@@ -66,7 +84,8 @@ class ScriptureShelfState extends State<ScriptureShelf> {
   }
 
   Widget _cover(String title, String edition, String count, IconData icon,
-      Color top, Color bottom, VoidCallback tap, Color countColor) {
+      Color top, Color bottom, VoidCallback tap, Color countColor,
+      ChapterReadingProgress progress, String unit) {
     final radius = BorderRadius.circular(21);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(child: Semantics(button: true, child: Material(
@@ -95,6 +114,8 @@ class ScriptureShelfState extends State<ScriptureShelf> {
       const SizedBox(height: 7),
       Text(count, textAlign: TextAlign.center, style: TextStyle(fontSize: 12,
         color: countColor, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
+      ChapterProgressCaption(progress: progress, unit: unit, compact: true, color: countColor),
     ]);
   }
 
@@ -133,13 +154,65 @@ class ScriptureShelfState extends State<ScriptureShelf> {
         ])));
     if (!mounted || selected == null) return;
     if (selected is (int, int)) { _open(selected.$1, selected.$2); }
-    if (selected is (String, int, int, int)) { await openHistoricalBookmark(context, selected, store); }
+    if (selected is (String, int, int, int)) {
+      await openHistoricalBookmark(context, selected, store);
+      if (mounted) setState(() {});
+    }
+  }
+
+  String? _resumeLabel(ReadingPlace place) {
+    if (!place.valid) return null;
+    if (place.edition == 'bible') {
+      if (place.book >= widget.data.books.length) return null;
+      final book = widget.data.books[place.book];
+      if (place.chapter > book.chapters) return null;
+      final chapter = book.start + place.chapter - 1;
+      if (place.verse > widget.data.chapters[chapter].v) return null;
+      return widget.data.refName(chapter, place.verse);
+    }
+    return historicalBookmarkLabel((place.edition, place.book, place.chapter, place.verse));
+  }
+
+  Future<void> _resume(ReadingPlace place) async {
+    final store = widget.store;
+    if (store == null || _resumeLabel(place) == null) return;
+    if (place.edition == 'bible') {
+      final chapter = widget.data.books[place.book].start + place.chapter - 1;
+      if (widget.resumeRead != null) {
+        await widget.resumeRead!(chapter, place.verse, place.fraction);
+      } else {
+        await widget.read(chapter, place.verse, null);
+      }
+    } else {
+      await openHistoricalBookmark(context, (place.edition, place.book, place.chapter, place.verse), store,
+        resumeFraction: place.fraction);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Widget _nextUnread(int book, Set<String> completed) {
+    final number = nextUnread(widget.data.books[book].chapters, completed,
+      (n) => bibleCompletionKey(book, n));
+    return NextUnreadButton(unit: 'chapter', number: number,
+      onPressed: number == null ? null : () => _open(widget.data.books[book].start + number - 1, 1));
   }
 
   Widget _shelf(BuildContext context) {
     final data = widget.data;
     final ot = data.books.take(39).length;
     final nt = data.books.skip(39).length;
+    final completed = _completed;
+    ChapterReadingProgress bibleProgress(bool old) => ChapterReadingProgress.forKeys(completed,
+      [for (var i = 0; i < data.books.length; i++)
+        if ((i < 39) == old) ...bibleCompletionKeys(i, data.books[i].chapters)]);
+    final otProgress = bibleProgress(true);
+    final ntProgress = bibleProgress(false);
+    final bomProgress = ChapterReadingProgress.forKeys(completed,
+      [for (var i = 0; i < bom1920ChapterCounts.length; i++) ...bomCompletionKeys(i, bom1920ChapterCounts[i])]);
+    final dcProgress = ChapterReadingProgress.forKeys(completed, dcCompletionKeys());
+    final model = widget.store?.data;
+    final place = model?.readingPlaceFor(model.activeProfileId);
+    final resumeLabel = place == null ? null : _resumeLabel(place);
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final panel = dark ? const Color(0xff1b2f3e) : const Color(0xffe1efff);
@@ -148,6 +221,21 @@ class ScriptureShelfState extends State<ScriptureShelf> {
       child: Text(title, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       section('Scripture library'),
+      if (place != null && resumeLabel != null) ...[
+        StudyBubble(key: const ValueKey('continue-reading'), face: panel,
+          edge: Color.lerp(panel, theme.colorScheme.onSurface, .2)!,
+          radius: 20, haptics: false, onPressed: () => _resume(place),
+          child: Row(children: [
+            Icon(Icons.auto_stories_rounded, color: studyInkOn(panel)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Continue reading', style: TextStyle(fontWeight: FontWeight.w900, color: studyInkOn(panel))),
+              Text(resumeLabel, style: TextStyle(color: studyInkOn(panel))),
+            ])),
+            Icon(Icons.chevron_right_rounded, color: studyInkOn(panel)),
+          ])),
+        const SizedBox(height: 12),
+      ],
       LayoutBuilder(builder: (context, constraints) {
         final scaler = MediaQuery.textScalerOf(context);
         final columns = constraints.maxWidth < 316 || scaler.scale(1) > 1.5 ? 1 : 2;
@@ -168,29 +256,30 @@ class ScriptureShelfState extends State<ScriptureShelf> {
           ('Old Testament', 'KJV', '$ot books'),
           ('New Testament', 'KJV', '$nt books'),
           ('Book of Mormon', '1920 edition', '15 books'),
-          ('Doctrine & Covenants', '1921 facsimile', '136 sections'),
+          ('Doctrine & Covenants', '1921 edition', '136 sections'),
         ];
         // Preserve the chosen tall cards at normal size while accommodating
         // long labels, narrow screens and accessibility font scaling.
-        final height = labels.fold<double>(222, (largest, pair) {
+        final height = labels.fold<double>(250, (largest, pair) {
           final needed = 105 + textHeight(pair.$1, titleStyle, cardWidth - 37)
             + textHeight(pair.$2, editionStyle, cardWidth - 37)
-            + textHeight(pair.$3, countStyle, cardWidth);
+            + textHeight(pair.$3, countStyle, cardWidth)
+            + textHeight('100% read', countStyle, cardWidth) + 16;
           return needed > largest ? needed : largest;
         });
         return GridView.count(crossAxisCount: columns, mainAxisExtent: height,
           mainAxisSpacing: 14, crossAxisSpacing: 12, shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(), children: [
             _cover('Old Testament', 'KJV', '$ot books', Icons.history_edu_rounded,
-              const Color(0xff4969c7), const Color(0xff253879), () => _volume(true), countColor),
+              const Color(0xff4969c7), const Color(0xff253879), () => _volume(true), countColor, otProgress, 'chapters'),
             _cover('New Testament', 'KJV', '$nt books', Icons.auto_stories_rounded,
-              const Color(0xff388cdb), const Color(0xff164b86), () => _volume(false), countColor),
+              const Color(0xff388cdb), const Color(0xff164b86), () => _volume(false), countColor, ntProgress, 'chapters'),
             _cover('Book of Mormon', '1920 edition', '15 books', Icons.menu_book_rounded,
-              const Color(0xff269fba), const Color(0xff126079), () => Navigator.push<void>(context,
-                MaterialPageRoute(builder: (_) => HistoricalBomShelf(store: widget.store))), countColor),
-            _cover('Doctrine & Covenants', '1921 facsimile', '136 sections', Icons.description_rounded,
-              const Color(0xff5973c4), const Color(0xff37477e), () => Navigator.push<void>(context,
-                MaterialPageRoute(builder: (_) => HistoricalDcSource(store: widget.store))), countColor),
+              const Color(0xff269fba), const Color(0xff126079), () =>
+                _openHistorical(HistoricalBomShelf(store: widget.store)), countColor, bomProgress, 'chapters'),
+            _cover('Doctrine & Covenants', '1921 edition', '136 sections', Icons.description_rounded,
+              const Color(0xff5973c4), const Color(0xff37477e), () =>
+                _openHistorical(HistoricalDcSource(store: widget.store)), countColor, dcProgress, 'sections'),
           ]);
       }),
       if (widget.explore != null) ...[
@@ -222,6 +311,7 @@ class ScriptureShelfState extends State<ScriptureShelf> {
         : results.books;
     final shelf = query.isEmpty && old == null;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final completed = _completed;
     return Scaffold(
       appBar: AppBar(
         title: Text(old == null ? 'Scriptures' : old! ? 'Old Testament' : 'New Testament',
@@ -268,17 +358,26 @@ class ScriptureShelfState extends State<ScriptureShelf> {
               if (shelf) _shelf(context) else ...[
                 if (address != null)
                   ListTile(title: Text(data.refName(address.$1, address.$2)),
-                      trailing: const Icon(Icons.arrow_forward), onTap: () => _open(address.$1, address.$2)),
+                      trailing: Icon(completed.contains(bibleCompletionKey(data.chapters[address.$1].b, data.chapters[address.$1].c))
+                        ? Icons.check_circle_rounded : Icons.arrow_forward),
+                      onTap: () => _open(address.$1, address.$2)),
                 for (final ch in results.chapters)
-                  ListTile(title: Text(data.chapterName(ch)), onTap: () => _open(ch, 1)),
+                  ListTile(title: Text(data.chapterName(ch)),
+                    trailing: completed.contains(bibleCompletionKey(data.chapters[ch].b, data.chapters[ch].c))
+                      ? const Icon(Icons.check_circle_rounded, semanticLabel: 'Chapter complete') : null,
+                    onTap: () => _open(ch, 1)),
                 for (final i in books)
                   Card(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                     child: ExpansionTile(
                       title: Text(data.books[i].name, style: const TextStyle(fontWeight: FontWeight.w700)),
                       leading: const Icon(Icons.menu_book_rounded, color: Color(0xff279ae5)),
-                      children: [Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: Wrap(spacing: 6, children: [
+                      subtitle: ChapterProgressCaption(progress: ChapterReadingProgress.forKeys(
+                        completed, bibleCompletionKeys(i, data.books[i].chapters)), unit: 'chapters'),
+                      children: [_nextUnread(i, completed),
+                        Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: Wrap(spacing: 6, children: [
                         for (var n = 1; n <= data.books[i].chapters; n++)
-                          ActionChip(label: Text('$n'), onPressed: () => _open(data.books[i].start + n - 1, 1)),
+                          ChapterCompletionChip(number: n, completed: completed.contains(bibleCompletionKey(i, n)),
+                            onPressed: () => _open(data.books[i].start + n - 1, 1)),
                       ]))],
                     )),
                 if (query.length >= 3 && !RegExp(r'[0-9:]').hasMatch(query))
@@ -297,13 +396,14 @@ class ScriptureShelfState extends State<ScriptureShelf> {
 
 class DailyReader extends StatefulWidget {
   const DailyReader({super.key, required this.data, required this.texts, required this.store,
-      required this.chapter, required this.first, this.last, required this.links});
+      required this.chapter, required this.first, this.last, required this.links, this.resumeFraction});
   final BibleData data;
   final ScriptureText texts;
   final UserDataStore store;
   final int chapter;
   final int first;
   final int? last;
+  final double? resumeFraction;
   final void Function(int, int) links;
 
   @override
@@ -314,6 +414,13 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
   late int ch = widget.chapter;
   late int start = widget.first;
   late int? end = widget.last;
+  late double? _resumeFraction = widget.resumeFraction;
+  final _readingAnchor = ReadingAnchor();
+  @override
+  void dispose() {
+    _readingAnchor.dispose();
+    super.dispose();
+  }
   ThemeData get _readerTheme => appearance.theme(Theme.of(context));
   Color get _green => _readerTheme.colorScheme.primary;
   Color get _ink => _readerTheme.colorScheme.onSurface;
@@ -344,12 +451,13 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
     final result = StrongLookup.shared.word(chapter.b, chapter.c, v, line, wordIndex);
     await showModalBottomSheet<void>(context: context, useSafeArea: true,
       isScrollControlled: true, showDragHandle: true,
+      backgroundColor: _readerTheme.colorScheme.surface,
       builder: (ctx) => Theme(data: _readerTheme, child: Builder(builder: (ctx) =>
         Material(color: Theme.of(ctx).colorScheme.surface, child: SafeArea(
           child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(word, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
-              Text('${widget.data.refName(currentChapter, v)} • KJV word study'),
+              ReaderSheetHeading(title: word, subtitle: '${widget.data.refName(currentChapter, v)} • KJV word study',
+                icon: Icons.translate_rounded),
               const SizedBox(height: 16),
               FutureBuilder<List<StrongDefinition>>(future: result, builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
@@ -362,15 +470,10 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
                   currentChapter, v, definitions.map((d) => d.id).toSet());
                 final tradition = readerVerseTradition(widget.data, currentChapter, v);
                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (final entry in definitions) Card(child: Padding(padding: const EdgeInsets.all(16),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Strong’s ${entry.id} • ${entry.language}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 8),
-                      SelectableText(entry.lemma, style: const TextStyle(fontSize: 28)),
-                      Text(entry.transliteration),
-                      const SizedBox(height: 10),
-                      Text(entry.definition),
-                    ]))),
+                  for (final entry in definitions) ReaderDefinitionCard(
+                    label: 'Strong’s ${entry.id} • ${entry.language}',
+                    lemma: entry.lemma, transliteration: entry.transliteration,
+                    definition: entry.definition),
                   if (insight != null) ...[
                     const SizedBox(height: 12),
                     const Text('In this verse', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
@@ -428,28 +531,31 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
       SelectableText(line, style: appearance.textStyle(context).copyWith(fontSize: (appearance.size - 2).clamp(16, 28))),
     ]));
 
-  Future<void> _mark(int v, String line, int a, int b) async {
+  Future<void> _mark(int v, String line, int a, int b, {int? wordIndex}) async {
     if (a < 0 || a >= b || b > line.length) return;
     final key = keyFor(v);
+    final owner = id;
+    final snapshot = data;
     final quote = line.substring(a, b);
-    final spans = data.spansFor(id, 'kjv', key);
+    final spans = snapshot.spansFor(owner, 'kjv', key);
     final existing = spans.where((s) => s.start == a && (s.end == b ||
         (s.end == -1 && b == line.length))).firstOrNull;
     HighlightSpan span(HlColor color) => HighlightSpan(verseKey: key, start: a,
-        end: existing?.end ?? b, color: color, anchor: quote);
-    final q = quoteKey('kjv', span(HlColor.gold));
+        end: existing?.end ?? (b == line.length ? -1 : b), color: color, anchor: existing?.anchor ?? quote);
+    final q = quoteKey('kjv', existing ?? span(HlColor.gold));
     final note = data.profiles[id]?.quotes[q] ?? '';
     final title = widget.data.refName(ch, v);
     final action = await showModalBottomSheet<int>(
       context: context, isScrollControlled: true, useSafeArea: true, showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (sheet) => SafeArea(child: SingleChildScrollView(
+      backgroundColor: _readerTheme.colorScheme.surface,
+      builder: (sheet) => Theme(data: _readerTheme, child: Builder(builder: (sheet) =>
+        Material(color: Theme.of(sheet).colorScheme.surface, child: SafeArea(child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: TextStyle(color: _green, fontSize: 18, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 10),
-          Text(quote, maxLines: 5, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: 'Georgia', fontSize: 19, height: 1.45)),
+          ReaderSheetHeading(title: title, subtitle: 'Highlight & notes',
+            icon: Icons.border_color_rounded),
+          const SizedBox(height: 12),
+          ReaderMarkQuote(quote: quote),
           const SizedBox(height: 12),
           Wrap(spacing: 8, children: [
             for (final color in HlColor.values)
@@ -460,25 +566,33 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
                 onPressed: () => Navigator.pop(sheet, color.index),
               ),
           ]),
-          ListTile(leading: Icon(data.bookmarked(id, key) ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
-            title: Text(data.bookmarked(id, key) ? 'Remove bookmark' : 'Bookmark verse'),
+          ReaderMarkAction(icon: data.bookmarked(id, key) ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+            title: data.bookmarked(id, key) ? 'Remove bookmark' : 'Bookmark verse',
             onTap: () => Navigator.pop(sheet, -4)),
-          ListTile(leading: const Icon(Icons.compare_arrows_rounded),
-            title: const Text('Compare translations'),
+          ReaderMarkAction(icon: Icons.compare_arrows_rounded, title: 'Compare translations',
             onTap: () => Navigator.pop(sheet, -5)),
+          if (wordIndex != null)
+            ReaderMarkAction(icon: Icons.translate_rounded, title: 'Word study',
+              onTap: () => Navigator.pop(sheet, -6)),
           if (note.isNotEmpty) Text(note),
-          ListTile(leading: const Icon(Icons.edit_note_rounded),
-              title: Text(note.isEmpty ? 'Highlight and add note' : 'Edit highlight note'),
+          ReaderMarkAction(icon: Icons.edit_note_rounded,
+              title: note.isEmpty ? 'Highlight and add note' : 'Edit highlight note',
               onTap: () => Navigator.pop(sheet, -1)),
-          ListTile(leading: const Icon(Icons.notes_rounded), title: const Text('Verse note'),
+          ReaderMarkAction(icon: Icons.notes_rounded, title: 'Verse note',
               onTap: () => Navigator.pop(sheet, -2)),
           if (spans.any((s) => s.start < b && (s.end == -1 || s.end > a)))
-            ListTile(leading: const Icon(Icons.format_color_reset_rounded),
-                title: const Text('Clear color, keep notes'), onTap: () => Navigator.pop(sheet, -3)),
+            ReaderMarkAction(icon: Icons.delete_outline_rounded,
+                title: 'Remove highlight', subtitle: 'Keeps any notes', destructive: true,
+                onTap: () => Navigator.pop(sheet, -3)),
         ]),
-      )),
+      ))))),
     );
-    if (action == null || !mounted) return;
+    bool current() => mounted && identical(data, snapshot) && id == owner;
+    if (!mounted || action == null || !current()) return;
+    if (action == -6 && wordIndex != null) {
+      await _wordStudy(v, line, wordIndex);
+      return;
+    }
     if (action == -5) {
       await _compareVerse(v, line);
       return;
@@ -486,14 +600,14 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
     if (action == -4) {
       data.setBookmark(id, key, !data.bookmarked(id, key));
     } else if (action == -3) {
-      data.clearSpanRange(id, 'kjv', key, a, b, verseText: line);
+      data.clearSpanRange(id, 'kjv', key, a, b == line.length ? -1 : b, verseText: line);
     } else if (action >= 0) {
       data.applySpan(id, 'kjv', span(HlColor.values[action]), verseText: line);
     } else {
       final whole = action == -2;
       final value = await editStudyNote(context, title, whole ? line : quote,
           whole ? data.note(id, 'kjv', key) ?? '' : note);
-      if (!mounted || value == null) return;
+      if (!current() || value == null) return;
       if (whole) {
         data.setNote(id, 'kjv', key, value);
       } else if (value.isEmpty) {
@@ -576,11 +690,20 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
             style: appearance.textStyle(context).copyWith(color: _ink),
             onWordOffset: (offset) {
               final word = strongWordAt(line, offset);
-              if (word != null) _wordStudy(v, line, word);
+              final hit = data.spansFor(id, 'kjv', key).where((span) =>
+                span.start <= offset && offset <
+                  (span.end == -1 ? line.length : span.end)).firstOrNull;
+              if (hit != null) {
+                _mark(v, line, hit.start.clamp(0, line.length),
+                  (hit.end == -1 ? line.length : hit.end).clamp(0, line.length),
+                  wordIndex: word);
+              } else if (word != null) {
+                _wordStudy(v, line, word);
+              }
             },
             contextMenuBuilder: (context, state) {
               final sel = state.currentTextEditingValue.selection;
-              return AdaptiveTextSelectionToolbar.buttonItems(
+              return readerSelectionToolbar(context,
                 anchors: state.contextMenuAnchors,
                 buttonItems: [
                   if (sel.isValid && !sel.isCollapsed &&
@@ -588,11 +711,13 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
                       strongWordAt(line, sel.start) == strongWordAt(line, sel.end - 1))
                     ContextMenuButtonItem(label: 'Study word', onPressed: () {
                       state.hideToolbar();
+                      FocusManager.instance.primaryFocus?.unfocus();
                       _wordStudy(v, line, strongWordAt(line, sel.start)!);
                     }),
                   if (sel.isValid && !sel.isCollapsed)
                     ContextMenuButtonItem(label: 'Highlight / Note', onPressed: () {
                       state.hideToolbar();
+                      FocusManager.instance.primaryFocus?.unfocus();
                       _mark(v, line, sel.start, sel.end);
                     }),
                   ...state.contextMenuButtonItems,
@@ -612,7 +737,10 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
     );
   }
 
-  void _change(int target) => setState(() { ch = target; start = 1; end = null; });
+  void _change(int target) {
+    if (_readingAnchor.controller.hasClients) _readingAnchor.controller.jumpTo(0);
+    setState(() { ch = target; start = 1; end = null; _resumeFraction = null; });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -624,6 +752,11 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
     }
     final last = (end ?? lines.length).clamp(1, lines.length);
     final first = start.clamp(1, last);
+    final chapter = bible.chapters[ch];
+    _readingAnchor.configure(token: (ch, first, last, id),
+      store: widget.last == null ? widget.store : null, first: first, last: last,
+      place: (v, fraction) => ReadingPlace('bible', chapter.b, chapter.c, v, fraction),
+      resumeFraction: _resumeFraction);
     return Theme(data: _readerTheme, child: Builder(builder: (context) => Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
@@ -638,8 +771,9 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
         child: ChapterSwipe(
           onPrevious: ch == 0 ? null : () => _change(ch - 1),
           onNext: ch + 1 >= bible.chapters.length ? null : () => _change(ch + 1),
-          child: ListView(
-          key: ValueKey((ch, first, last)),
+          child: NotificationListener<ScrollEndNotification>(
+          onNotification: _readingAnchor.onScroll, child: ListView(
+          key: ValueKey((ch, first, last)), controller: _readingAnchor.controller,
           children: [
             Container(
               margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -653,9 +787,17 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
                     style: TextStyle(fontSize: 22, color: _ink, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
                 const Text('Tap a word to study its meaning. Hold words to highlight or add a note. Tap a verse number to bookmark or compare translations.'),
+                if (first > 1) TextButton(onPressed: () => _change(ch), child: const Text('Show chapter from beginning')),
               ]),
             ),
-            for (var v = first; v <= last; v++) _verse(v, lines[v - 1]),
+            for (var v = first; v <= last; v++)
+              KeyedSubtree(key: _readingAnchor.keyFor(v), child: _verse(v, lines[v - 1])),
+            if (last == lines.length && (end == null || first == 1))
+              ChapterCompletionFooter(
+                key: ValueKey(bibleCompletionKey(bible.chapters[ch].b, bible.chapters[ch].c)),
+                store: widget.store,
+                completionKey: bibleCompletionKey(bible.chapters[ch].b, bible.chapters[ch].c),
+                label: bible.chapterName(ch)),
             if (first != 1 || last != lines.length)
               TextButton(onPressed: () => _change(ch), child: const Text('Read full chapter')),
             if (widget.last != null)
@@ -672,7 +814,7 @@ class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<Da
             ]),
             const SizedBox(height: 24),
           ],
-        )),
+        ))),
       ))),
     )));
   }

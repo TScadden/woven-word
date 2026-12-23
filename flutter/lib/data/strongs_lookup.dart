@@ -36,6 +36,14 @@ class StrongDefinition {
   String get language => id.startsWith('H') ? 'Hebrew / Aramaic' : 'Greek';
 }
 
+class StrongParallel {
+  const StrongParallel(this.matchedWord, this.definition, this.reference,
+    this.verse, {required this.relatedWording});
+  final String matchedWord, reference, verse;
+  final StrongDefinition definition;
+  final bool relatedWording;
+}
+
 Map<String, dynamic> _decodeAsset(Uint8List bytes) =>
     (jsonDecode(inflateBundledJson(bytes)) as Map).cast<String, dynamic>();
 
@@ -45,11 +53,68 @@ class StrongLookup {
   static final shared = StrongLookup();
   final AssetBundle _bundle;
   Future<Map<String, dynamic>>? _definitions;
+  final _englishShards = <int, Future<Map<String, dynamic>>>{};
   final _books = <int, Future<Map<String, dynamic>>>{};
 
   Future<Map<String, dynamic>> _asset(String path) async {
     final bytes = await _bundle.load(path);
     return compute(_decodeAsset, bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+  }
+
+  /// Related biblical equivalents for a historical English text. A matched
+  /// Strong's ID applies to the displayed KJV example, never to the historical
+  /// text. Do not stem, guess IDs, or silently substitute another word.
+  Future<List<StrongParallel>> relatedEnglish(String value) async {
+    final word = _token(value.trim());
+    final matches = _words.allMatches(word).toList();
+    if (matches.length != 1 || matches.first.group(0) != word) return const [];
+    try {
+      Future<Map<String, dynamic>> shard(String spelling) async {
+        final bucket = strongVerseFingerprint(spelling) & 127;
+        final cached = _englishShards.remove(bucket) ??
+          _asset('assets/strongs/english-${bucket.toString().padLeft(3, '0')}.json.gz');
+        _englishShards[bucket] = cached;
+        while (_englishShards.length > 4) {
+          _englishShards.remove(_englishShards.keys.first);
+        }
+        return cached;
+      }
+      final english = await shard(word);
+      final dictionary = await (_definitions ??= _asset('assets/strongs/lexicon.json.gz'));
+      final results = <StrongParallel>[];
+      final seen = <String>{};
+      void collect(Map<String, dynamic> source, String spelling, String language, int max, {Set<String>? only}) {
+        final rows = source[spelling];
+        if (rows is! List) return;
+        var count = 0;
+        for (final row in rows) {
+          if (row case [String ident, String reference, String verse, int _]) {
+            if (!ident.startsWith(language) || seen.contains(ident) ||
+                (only != null && !only.contains(ident))) { continue; }
+            if (dictionary[ident] case [String lemma, String transliteration, String definition]) {
+              results.add(StrongParallel(spelling,
+                StrongDefinition(ident, lemma, transliteration, definition),
+                reference, verse, relatedWording: spelling != word));
+              seen.add(ident);
+              if (++count == max) break;
+            }
+          }
+        }
+      }
+      collect(english, word, 'H', 4);
+      // This specific synonym is curated for the documented “mysteries of
+      // God” use, with IDs actually tagged on “secret” in the KJV (Job 15:8
+      // and Daniel 2:19). It is not an asserted source-language alignment.
+      if (results.isEmpty && (word == 'mystery' || word == 'mysteries')) {
+        collect(await shard('secret'), 'secret', 'H', 2, only: {'H5475', 'H7328'});
+      }
+      collect(english, word, 'G', 2);
+      return results;
+    } catch (_) {
+      _englishShards.clear();
+      _definitions = null;
+      rethrow;
+    }
   }
 
   Future<List<StrongDefinition>> word(int book, int chapter, int verse, String text, int index) async {

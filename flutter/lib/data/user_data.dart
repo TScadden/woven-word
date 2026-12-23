@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'chapter_completion.dart';
+import 'reading_place.dart';
+
 /// Canonical, translation-independent key for one verse:
 /// `b{bookIndex}c{chapterInBook}v{verse}` (e.g. Psalm 23:1, book
 /// index 18, is `b18c23v1`). Notes and highlight spans are keyed by
@@ -275,6 +278,8 @@ class ProfileData {
   // Keep the original quotation even if a later recolor merges two spans.
   final quotes = <QuoteKey, String>{};
   final bookmarks = <String>{};
+  final completedChapters = <String>{};
+  ReadingPlace? readingPlace;
 
   ProfileData({
     Map<String, List<HighlightSpan>>? spans,
@@ -317,6 +322,8 @@ class ProfileData {
           [entry.key.$1, entry.key.$2, entry.key.$3, entry.key.$4, entry.key.$5, entry.value],
       ],
     if (bookmarks.isNotEmpty) 'bookmarks': bookmarks.toList()..sort(),
+    if (completedChapters.isNotEmpty) 'completedChapters': completedChapters.toList()..sort(),
+    if (readingPlace != null) 'readingPlace': readingPlace!.toJson(),
     'readerArchExpanded': readerArchExpanded,
   };
 
@@ -333,6 +340,10 @@ class ProfileData {
   }) {
     final profile = ProfileData();
     if (json is! Map) return profile;
+    profile.readingPlace = ReadingPlace.fromJson(json['readingPlace']);
+    if (json['completedChapters'] case final List completed) {
+      profile.completedChapters.addAll(completed.whereType<String>().where(validChapterCompletion));
+    }
     if (json['bookmarks'] case final List saved) {
       profile.bookmarks.addAll(saved.whereType<String>().where(_validBookmark));
     }
@@ -642,6 +653,32 @@ class UserData {
       _bucketForWrite(profileId).bookmarks.add(key);
     } else {
       profiles[profileId]?.bookmarks.remove(key);
+    }
+  }
+
+  Set<String> completedChaptersFor(String profileId) =>
+      Set.unmodifiable(profiles[profileId]?.completedChapters ?? const <String>{});
+
+  bool chapterCompleted(String profileId, String key) =>
+      profiles[profileId]?.completedChapters.contains(key) ?? false;
+
+  void setChapterCompleted(String profileId, String key, bool completed) {
+    if (!hasProfile(profileId) || !validChapterCompletion(key)) return;
+    if (completed) {
+      _bucketForWrite(profileId).completedChapters.add(key);
+    } else {
+      profiles[profileId]?.completedChapters.remove(key);
+    }
+  }
+
+  ReadingPlace? readingPlaceFor(String profileId) => profiles[profileId]?.readingPlace;
+
+  void setReadingPlace(String profileId, ReadingPlace? place) {
+    if (!hasProfile(profileId) || (place != null && !place.valid)) return;
+    if (place != null) {
+      _bucketForWrite(profileId).readingPlace = place;
+    } else {
+      profiles[profileId]?.readingPlace = null;
     }
   }
 
@@ -1042,6 +1079,15 @@ class UserDataStore {
       if (bookmarks != null && (bookmarks is! List || bookmarks.any((v) => v is! String || !_validBookmark(v)))) {
         return const BackupImportResult.invalid(BackupImportError.notBackup);
       }
+      if (bucket.containsKey('readingPlace') && ReadingPlace.fromJson(bucket['readingPlace']) == null) {
+        return const BackupImportResult.invalid(BackupImportError.notBackup);
+      }
+      if (bucket.containsKey('completedChapters')) {
+        final completed = bucket['completedChapters'];
+        if (completed is! List || completed.any((v) => v is! String || !validChapterCompletion(v))) {
+          return const BackupImportResult.invalid(BackupImportError.notBackup);
+        }
+      }
       final rawArch = bucket['readerArchExpanded'];
       if (rawArch != null && rawArch is! bool) {
         return const BackupImportResult.invalid(BackupImportError.notBackup);
@@ -1113,6 +1159,22 @@ class UserDataStore {
   Future<void> save() async {
     if (!await _prefs.setString(storageKey, jsonEncode(data.toJson()))) {
       throw StateError('Could not write study data');
+    }
+  }
+
+  Future<void> saveReadingPlace(String profileId, ReadingPlace place) async {
+    final model = data;
+    if (!place.valid || !model.hasProfile(profileId)) return;
+    final previous = model.readingPlaceFor(profileId);
+    if (previous == place) return;
+    model.setReadingPlace(profileId, place);
+    try {
+      await save();
+    } catch (_) {
+      if (identical(data, model) && model.readingPlaceFor(profileId) == place) {
+        model.setReadingPlace(profileId, previous);
+      }
+      rethrow;
     }
   }
 

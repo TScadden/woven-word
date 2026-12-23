@@ -7,6 +7,7 @@ import '../data/bible_data.dart';
 import '../data/historical_scripture.dart';
 import '../data/mastery_data.dart';
 import '../data/scripture_text.dart';
+import '../data/study_progress.dart';
 
 enum MasteryMode {
   memorize('Memorize', 'Recite the verse, then reveal', Icons.psychology_rounded, Color(0xff1677b9)),
@@ -67,15 +68,26 @@ class _MasteryScreenState extends State<MasteryScreen> {
   MasteryCourse course = DateTime.now().year == 2027
       ? MasteryCourse.newTestament : MasteryCourse.old;
   Set<String> known = {};
+  final _scroll = ScrollController();
   String get storageKey => 'mastery.known.${Uri.encodeComponent(widget.profileId)}';
   List<MasteryPassage> get deck =>
       masteryPassages.where((p) => p.course == course).toList();
   int get count => deck.where((p) => known.contains(p.id)).length;
+  MasteryReview get review => MasteryReview(widget.prefs, widget.profileId);
+  List<MasteryPassage> get recommendations =>
+      review.recommended(deck, known, DateTime.now());
+  int get allKnown => masteryPassages.where((p) => known.contains(p.id)).length;
 
   @override
   void initState() {
     super.initState();
     known = widget.prefs.getStringList(storageKey)?.toSet() ?? {};
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Future<void> grade(MasteryPassage passage, bool learned) async {
@@ -89,13 +101,34 @@ class _MasteryScreenState extends State<MasteryScreen> {
       throw StateError('Unable to save mastery progress');
     }
     if (mounted) setState(() => known = next);
+    // The explicit confidence grade is authoritative even if optional
+    // recommendation metadata cannot be persisted.
+    try {
+      await review.record(passage, learned, DateTime.now());
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Mastery saved; review history could not be saved.')));
+      }
+    }
   }
 
-  Future<void> start(MasteryMode mode) async {
-    final cards = shuffledMasteryDeck(deck, known, mode);
+  Future<void> quizGrade(MasteryPassage passage, bool correct) async {
+    await review.record(passage, correct, DateTime.now());
+    if (mounted) setState(() {});
+  }
+
+  Future<void> start(MasteryMode mode, {List<MasteryPassage>? selected}) async {
+    final cards = selected == null ? shuffledMasteryDeck(deck, known, mode) : ([...selected]..shuffle());
+    if (cards.isEmpty) return;
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
       MasterySession(mode: mode, cards: cards, data: widget.data,
-        texts: widget.texts, onGrade: grade)));
+        texts: widget.texts, onGrade: grade, onQuizGrade: quizGrade)));
+    if (mounted) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      setState(() {});
+    }
   }
 
   Widget tile(MasteryMode mode) => Semantics(
@@ -140,7 +173,9 @@ class _MasteryScreenState extends State<MasteryScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final recommended = recommendations;
     return SafeArea(child: ListView(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
       children: [
         Text('Doctrinal mastery', style: Theme.of(context).textTheme.headlineSmall
@@ -185,14 +220,40 @@ class _MasteryScreenState extends State<MasteryScreen> {
               minHeight: 11, value: count / deck.length,
               backgroundColor: const Color(0xff32628a), color: const Color(0xff86d6ff))),
             const SizedBox(height: 9),
-            const Text('Mark passages you know as you practice.',
-              style: TextStyle(color: Color(0xffe0efff))),
+            Text('$allKnown of ${masteryPassages.length} marked known across all courses.',
+              style: const TextStyle(color: Color(0xffe0efff))),
           ]),
         ),
         const SizedBox(height: 24),
         for (final mode in MasteryMode.values) ...[
           tile(mode), const SizedBox(height: 18),
         ],
+        Container(padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(24)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.insights_rounded, color: colors.primary),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('Recommended review', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18))),
+            ]),
+            const SizedBox(height: 8),
+            Text(recommended.isEmpty ? 'You’re caught up with suggested reviews. Practice any time.' :
+              'Review missed, unfamiliar, or older passages. Here are your next ${recommended.length}.'),
+            if (recommended.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              for (final p in recommended.take(3))
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.bookmark_outline_rounded, color: colors.primary, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('${p.reference} · ${p.topic}')),
+                ]),
+              const SizedBox(height: 12),
+              FilledButton.icon(onPressed: () => start(MasteryMode.flashcards, selected: recommended),
+                icon: const Icon(Icons.style_rounded), label: const Text('Start recommended review')),
+            ],
+          ])),
+        const SizedBox(height: 15),
         TextButton.icon(onPressed: () => openMasterySource(context),
           icon: const Icon(Icons.open_in_new_rounded),
           label: const Text('Official passage reference list')),
@@ -206,12 +267,13 @@ class _MasteryScreenState extends State<MasteryScreen> {
 
 class MasterySession extends StatefulWidget {
   const MasterySession({super.key, required this.mode, required this.cards,
-    required this.data, required this.texts, required this.onGrade});
+    required this.data, required this.texts, required this.onGrade, this.onQuizGrade});
   final MasteryMode mode;
   final List<MasteryPassage> cards;
   final BibleData data;
   final ScriptureText texts;
   final Future<void> Function(MasteryPassage, bool) onGrade;
+  final Future<void> Function(MasteryPassage, bool)? onQuizGrade;
   @override
   State<MasterySession> createState() => _MasterySessionState();
 }
@@ -535,6 +597,24 @@ class _MasterySessionState extends State<MasterySession>
     ]);
   }
 
+  Future<void> chooseAnswer(MasteryPassage choice) async {
+    if (answer != null || saving) return;
+    final correct = choice.id == current.id;
+    final record = widget.onQuizGrade;
+    setState(() { answer = choice; if (correct) score++; saving = record != null; });
+    if (record == null) return;
+    try {
+      await record(current, correct);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Review result could not be saved.')));
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   Widget question() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     panel([
       Row(children: [
@@ -557,10 +637,7 @@ class _MasterySessionState extends State<MasterySession>
             disabledFace: answer == null ? null :
               choice.id == current.id ? const Color(0xff218b62) :
               choice.id == answer!.id ? const Color(0xffab4856) : const Color(0xff455770)),
-          onPressed: answer == null ? () => setState(() {
-            answer = choice;
-            if (choice.id == current.id) score++;
-          }) : null,
+          onPressed: answer == null ? () => chooseAnswer(choice) : null,
           child: Text(choice.reference, textAlign: TextAlign.center)),
           const Color(0xff173853))),
     if (answer != null) ...[
@@ -582,7 +659,7 @@ class _MasterySessionState extends State<MasterySession>
       ? SafeArea(child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
           child: bubbleAction(index + 1 == total ? 'See results' : 'Next question',
-            next, primary: true),
+            saving ? null : next, primary: true),
         ))
       : null,
     body: SafeArea(child: ListView(

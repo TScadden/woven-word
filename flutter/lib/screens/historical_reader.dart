@@ -9,10 +9,14 @@ import '../data/historical_scripture.dart';
 import '../data/historical_scan_cache.dart';
 import '../data/historical_dc_corpus.dart';
 import '../data/historical_dc_text.dart';
+import '../data/user_data.dart';
+import '../widgets/historical_marks.dart';
 import '../widgets/chapter_swipe.dart';
+import '../widgets/reader_appearance.dart';
 
 class HistoricalBomShelf extends StatefulWidget {
-  const HistoricalBomShelf({super.key});
+  const HistoricalBomShelf({super.key, this.store});
+  final UserDataStore? store;
 
   @override
   State<HistoricalBomShelf> createState() => _HistoricalBomShelfState();
@@ -50,17 +54,17 @@ class _HistoricalBomShelfState extends State<HistoricalBomShelf> {
               onSubmitted: (v) {
                 final result = data.address(v);
                 if (result != null) {
-                  openHistoricalChapter(context, result.$1, result.$2, first: result.$3);
+                  openHistoricalChapter(context, result.$1, result.$2, first: result.$3, store: widget.store);
                 }
               },
             ),
             if (address != null) ListTile(title: Text('${address.$1.name} ${address.$2}:${address.$3}'), trailing: const Icon(Icons.chevron_right),
-              onTap: () => openHistoricalChapter(context, address.$1, address.$2, first: address.$3)),
+              onTap: () => openHistoricalChapter(context, address.$1, address.$2, first: address.$3, store: widget.store)),
             if (address == null && q.length >= 3 && matching.isEmpty) ...[
               for (final hit in historicalMatches(data, q).take(30))
                 ListTile(title: Text('${hit.$1.name} ${hit.$2}:${hit.$3}'),
                   subtitle: Text(hit.$1.chapters[hit.$2 - 1][hit.$3 - 1], maxLines: 2, overflow: TextOverflow.ellipsis),
-                  onTap: () => openHistoricalChapter(context, hit.$1, hit.$2, first: hit.$3)),
+                  onTap: () => openHistoricalChapter(context, hit.$1, hit.$2, first: hit.$3, store: widget.store)),
             ],
             const SizedBox(height: 8),
             const Text(historicalBomCredit),
@@ -76,7 +80,7 @@ class _HistoricalBomShelfState extends State<HistoricalBomShelf> {
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                   child: Wrap(spacing: 8, runSpacing: 4, children: [
                     for (var ch = 1; ch <= book.chapters.length; ch++)
-                      ActionChip(label: Text('$ch'), onPressed: () => openHistoricalChapter(context, book, ch)),
+                      ActionChip(label: Text('$ch'), onPressed: () => openHistoricalChapter(context, book, ch, store: widget.store)),
                   ]),
                 )],
               )),
@@ -87,9 +91,9 @@ class _HistoricalBomShelfState extends State<HistoricalBomShelf> {
   );
 }
 
-void openHistoricalChapter(BuildContext context, HistoricalBook book, int chapter, {int first = 1}) {
+void openHistoricalChapter(BuildContext context, HistoricalBook book, int chapter, {int first = 1, UserDataStore? store}) {
   Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
-      HistoricalChapterReader(book: book, firstChapter: chapter, firstVerse: first)));
+      HistoricalChapterReader(book: book, firstChapter: chapter, firstVerse: first, store: store)));
 }
 
 Iterable<(HistoricalBook, int, int)> historicalMatches(HistoricalScripture data, String q) sync* {
@@ -105,7 +109,8 @@ Iterable<(HistoricalBook, int, int)> historicalMatches(HistoricalScripture data,
 }
 
 class HistoricalChapterReader extends StatefulWidget {
-  const HistoricalChapterReader({super.key, required this.book, required this.firstChapter, this.firstVerse = 1});
+  const HistoricalChapterReader({super.key, required this.book, required this.firstChapter, this.firstVerse = 1, this.store});
+  final UserDataStore? store;
   final HistoricalBook book;
   final int firstChapter;
   final int firstVerse;
@@ -114,15 +119,18 @@ class HistoricalChapterReader extends StatefulWidget {
   State<HistoricalChapterReader> createState() => _HistoricalChapterReaderState();
 }
 
-class _HistoricalChapterReaderState extends State<HistoricalChapterReader> {
+class _HistoricalChapterReaderState extends State<HistoricalChapterReader> with ReaderAppearanceState<HistoricalChapterReader> {
   late int chapter = widget.firstChapter;
   late int first = widget.firstVerse;
 
   void _change(int target) => setState(() { chapter = target; first = 1; });
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('${widget.book.name} $chapter')),
+  Widget build(BuildContext context) => Theme(data: appearance.theme(Theme.of(context)),
+    child: Builder(builder: (context) => Scaffold(
+    appBar: AppBar(title: Text('${widget.book.name} $chapter'), actions: [
+      IconButton(tooltip: 'Text size', onPressed: readingAppearance, icon: const Icon(Icons.text_fields))
+    ]),
     body: SafeArea(child: Column(children: [
       const Padding(padding: EdgeInsets.all(10), child: Text('Book of Mormon · 1920 edition')),
       Expanded(child: ChapterSwipe(
@@ -134,9 +142,13 @@ class _HistoricalChapterReaderState extends State<HistoricalChapterReader> {
         itemCount: widget.book.chapters[chapter - 1].length - first + 1,
         itemBuilder: (context, i) {
           final v = i + first;
-          return Padding(padding: const EdgeInsets.only(bottom: 18), child: SelectableText(
-            '$v  ${widget.book.chapters[chapter - 1][v - 1]}',
-            style: const TextStyle(fontFamily: 'Georgia', fontSize: 20, height: 1.5),
+          final line = widget.book.chapters[chapter - 1][v - 1];
+          final bookIndex = historicalBomBookNames.indexOf(widget.book.name);
+          final child = SelectableText('$v  $line', style: appearance.textStyle(context));
+          return Padding(padding: const EdgeInsets.only(bottom: 18), child: bookIndex < 0 ? child : HistoricalVerseMark(
+            store: widget.store, edition: historicalBomKey, reference: verseKey(bookIndex, chapter, v),
+            label: '${widget.book.name} $chapter:$v', text: line, onChanged: () => setState(() {}),
+            child: child,
           ));
         },
       ))),
@@ -147,12 +159,13 @@ class _HistoricalChapterReaderState extends State<HistoricalChapterReader> {
           icon: const Icon(Icons.chevron_right), label: const Text('Next')),
       ]),
     ])),
-  );
+  )));
 }
 
 /// Original facsimile plus a complete, clearly labeled historical text transcription.
 class HistoricalDcSource extends StatefulWidget {
-  const HistoricalDcSource({super.key});
+  const HistoricalDcSource({super.key, this.store});
+  final UserDataStore? store;
 
   @override
   State<HistoricalDcSource> createState() => _HistoricalDcSourceState();
@@ -178,7 +191,7 @@ class _HistoricalDcSourceState extends State<HistoricalDcSource> {
         void open(int index) => Navigator.push<void>(context, MaterialPageRoute(
           builder: (_) => HistoricalDcPageReader(startPage: pages[index],
             label: index == 136 ? 'Official Declaration 1' : 'Section ${index + 1}',
-            section: index + 1, sectionPages: pages, corpus: _corpus)));
+            section: index + 1, sectionPages: pages, corpus: _corpus, store: widget.store)));
         return ListView(padding: const EdgeInsets.all(20), children: [
           const Text('1921 edition', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
@@ -222,7 +235,9 @@ Future<List<int>> _loadDcIndex() async {
 
 class HistoricalDcPageReader extends StatefulWidget {
   const HistoricalDcPageReader({super.key, required this.startPage, required this.label,
-    this.section, this.sectionPages, this.corpus, this.scanCache});
+    this.section, this.sectionPages, this.corpus, this.scanCache, this.store, this.firstParagraph = 1});
+  final UserDataStore? store;
+  final int firstParagraph;
   final int startPage;
   final String label;
   final int? section;
@@ -234,11 +249,12 @@ class HistoricalDcPageReader extends StatefulWidget {
   State<HistoricalDcPageReader> createState() => _HistoricalDcPageReaderState();
 }
 
-class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
+class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> with ReaderAppearanceState<HistoricalDcPageReader> {
   late int page = widget.startPage;
   late final HistoricalScanCache _scanCache = widget.scanCache ?? HistoricalScanCache();
   Future<Uint8List?>? _image;
   late int? section = widget.section;
+  late int _firstParagraph = widget.firstParagraph;
   late bool _showText = section != null;
   late Future<HistoricalDcCorpus> _corpus = widget.corpus ?? HistoricalDcCorpus.load();
   final _textScroll = ScrollController(keepScrollOffset: false);
@@ -255,6 +271,7 @@ class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
     if (_textScroll.hasClients) _textScroll.jumpTo(0);
     setState(() {
       section = next;
+      _firstParagraph = 1;
       page = pages[next - 1];
       _image = null;
     });
@@ -281,36 +298,45 @@ class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
     onPrevious: _canPrevious ? () => _sectionMove(-1) : null,
     onNext: _canNext ? () => _sectionMove(1) : null,
     child: SelectionArea(child: ListView.builder(
-      key: ValueKey('historical-dc-text-$section'),
+      key: ValueKey(_firstParagraph == 1 ? 'historical-dc-text-$section' : 'historical-dc-text-$section-$_firstParagraph'),
       controller: _textScroll,
       scrollCacheExtent: const ScrollCacheExtent.pixels(700),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      itemCount: reading.paragraphs.length + 1,
+      itemCount: reading.paragraphs.length - _firstParagraph.clamp(1, reading.paragraphs.length) + 2,
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: 20),
-            child: Text(reading.proofread
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(reading.proofread
                 ? '1921 edition · 1923 printing\nProofread historical text. Original headings and footnotes are in the scan.'
                 : '1921 edition · 1923 printing\nReadable scan transcription; OCR may contain errors. Marked verses need additional review. Original scan is authoritative.'),
+              if (_firstParagraph > 1) TextButton(onPressed: () => setState(() => _firstParagraph = 1),
+                child: const Text('Read full section')),
+            ]),
           );
         }
-        final v = index - 1;
+        final number = index + _firstParagraph.clamp(1, reading.paragraphs.length) - 1;
+        final v = number - 1;
         return Padding(
-          key: ValueKey('dc-$section-$index'),
+          key: ValueKey('dc-$section-$number'),
           padding: const EdgeInsets.only(bottom: 16),
-          child: Text.rich(TextSpan(
-            style: const TextStyle(fontSize: 18, height: 1.55, fontFamily: 'Georgia'),
+          child: HistoricalVerseMark(store: widget.store, edition: historicalDcKey,
+            reference: verseKey(0, section!, number),
+            label: reading.numbered ? 'D&C $section:$number' : 'Official Declaration 1 · paragraph $number',
+            text: reading.paragraphs[v], onChanged: () => setState(() {}),
+            child: Text.rich(TextSpan(
+            style: appearance.textStyle(context),
             children: [
               if (reading.numbered)
-                TextSpan(text: '$index  ', style: TextStyle(fontWeight: FontWeight.w800,
+                TextSpan(text: '$number  ', style: TextStyle(fontWeight: FontWeight.w800,
                     color: Theme.of(context).colorScheme.primary)),
               TextSpan(text: reading.paragraphs[v]),
-              if (reading.review.contains(index))
+              if (reading.review.contains(number))
                 TextSpan(text: '  [Check scan]', style: TextStyle(fontSize: 12,
                     fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.secondary)),
             ],
-          )),
+          ))),
         );
       },
     )),
@@ -337,8 +363,11 @@ class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_label)),
+  Widget build(BuildContext context) => Theme(data: appearance.theme(Theme.of(context)),
+    child: Builder(builder: (context) => Scaffold(
+    appBar: AppBar(title: Text(_label), actions: [
+      IconButton(tooltip: 'Text size', onPressed: readingAppearance, icon: const Icon(Icons.text_fields))
+    ]),
     body: SafeArea(child: Column(children: [
       if (section != null)
         Padding(
@@ -393,5 +422,45 @@ class _HistoricalDcPageReaderState extends State<HistoricalDcPageReader> {
       ]),
       ],
     ])),
-  );
+  )));
+}
+
+String historicalBookmarkLabel((String, int, int, int) ref) {
+  final (edition, book, chapter, verse) = ref;
+  return edition == historicalBomKey ? '${historicalBomBookNames[book]} $chapter:$verse · 1920 edition'
+      : chapter == 137 ? 'Official Declaration 1 · paragraph $verse · 1921 edition'
+      : 'D&C $chapter:$verse · 1921 edition';
+}
+
+Future<void> openHistoricalBookmark(BuildContext context, (String, int, int, int) ref,
+    UserDataStore store) async {
+  final (edition, book, chapter, verse) = ref;
+  try {
+    if (edition == historicalBomKey) {
+      final data = await HistoricalScripture.load();
+      if (!context.mounted) return;
+      final selected = data.books[book];
+      if (selected.name != historicalBomBookNames[book] || chapter < 1 ||
+          chapter > selected.chapters.length || verse < 1 || verse > selected.chapters[chapter - 1].length) {
+        throw StateError('Saved verse not available');
+      }
+      openHistoricalChapter(context, selected, chapter, first: verse, store: store);
+    } else {
+      final pages = await _loadDcIndex();
+      final corpus = await HistoricalDcCorpus.load();
+      if (!context.mounted) return;
+      final reading = corpus.reading(chapter);
+      if (reading == null || verse < 1 || verse > reading.paragraphs.length) {
+        throw StateError('Saved section not available');
+      }
+      Navigator.push<void>(context, MaterialPageRoute(builder: (_) => HistoricalDcPageReader(
+        startPage: pages[chapter - 1], label: historicalBookmarkLabel(ref),
+        section: chapter, sectionPages: pages, firstParagraph: verse,
+        corpus: Future.value(corpus), store: store)));
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved historical verse unavailable.')));
+    }
+  }
 }

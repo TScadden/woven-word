@@ -40,6 +40,7 @@ void main() {
           ..addFont(Future.value(ByteData.sublistView(serif.readAsBytesSync())));
         await loader.load();
       }
+      await (FontLoader('AbideLora')..addFont(rootBundle.load('assets/fonts/Lora.ttf'))).load();
       final icons = FontLoader('MaterialIcons')
         ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
       await icons.load();

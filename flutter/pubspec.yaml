@@ -74,11 +74,18 @@ flutter:
     - assets/deuterocanon.json
     - assets/hebrew.json.gz
     - assets/jps.json.gz
+    - assets/strongs/
+    - assets/fonts/Lora-OFL.txt
     - assets/kjv.json.gz
     - assets/sefaria.json.gz
     - assets/web.json.gz
     - assets/webc.json.gz
     - assets/webc_books.json
+
+  fonts:
+    - family: AbideLora
+      fonts:
+        - asset: assets/fonts/Lora.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

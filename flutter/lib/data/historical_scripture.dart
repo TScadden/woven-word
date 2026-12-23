@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import 'bundled_gzip.dart';
 
+const historicalBomBookNames = <String>['1 Nephi', '2 Nephi', 'Jacob', 'Enos',
+  'Jarom', 'Omni', 'Words of Mormon', 'Mosiah', 'Alma', 'Helaman',
+  '3 Nephi', '4 Nephi', 'Mormon', 'Ether', 'Moroni'];
+
 const historicalBomCredit =
     '1920 English edition · public domain in the United States. Digital transcription: WordCruncher and BYU Office of Digital Humanities (OpenScripture, CC BY 4.0). Extracted 1920 text only; formatted for Abide. Independent study companion, not an official Church publication.';
 

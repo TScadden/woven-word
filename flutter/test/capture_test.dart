@@ -34,6 +34,7 @@ void main() {
         ..addFont(Future.value(ByteData.sublistView(
             File('/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf').readAsBytesSync())));
       await serif.load();
+      await (FontLoader('AbideLora')..addFont(rootBundle.load('assets/fonts/Lora.ttf'))).load();
       final icons = FontLoader('MaterialIcons')
         ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
       await icons.load();

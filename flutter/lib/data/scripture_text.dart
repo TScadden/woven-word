@@ -214,6 +214,10 @@ class ScriptureText {
     return chapters[idx];
   }
 
+  /// Comparison never labels a fallback or clamped verse as another edition.
+  List<String> exactChapterVerses(WwTranslation t, BibleData data, int ch) =>
+      _chapterVersesOrNull(t, data, ch) ?? const [];
+
   /// One verse's text in one translation. The verse clamps to
   /// THIS translation's own chapter length — the versifications
   /// differ (e.g. Romans 14 and 16 in WEB vs KJV), so a verse

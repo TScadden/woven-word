@@ -1,0 +1,66 @@
+name: Verify and sign Abide 109 premium reader and study progress (no publish)
+on:
+  push:
+    branches: [rusty/abide-premium-109]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.47.7', channel: stable, cache: true }
+      - run: python3 tools/historical/verify_assets.py
+      - working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+      - working-directory: flutter
+        run: flutter test --dart-define=CAPTURE=true test/scripture_shelf_test.dart test/mastery_test.dart test/seminary_student_test.dart test/historical_dc_readable_test.dart test/historical_scan_cache_test.dart test/abide_system_back_test.dart test/chapter_swipe_test.dart test/scripture_connections_test.dart test/streak_toolbar_test.dart test/study_test.dart test/study_progress_test.dart test/study_reminder_test.dart test/premium_study_polish_test.dart test/premium_progress_capture_test.dart test/premium_reader_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: abide-premium-109-screens
+          path: flutter/captures/*.png
+          if-no-files-found: error
+      - working-directory: flutter
+        run: flutter analyze
+      - working-directory: flutter
+        run: flutter test
+      - name: Build unsigned 109 bundle
+        working-directory: flutter
+        run: |
+          sed -i 's/signingConfigs.getByName("debug")/null/' android/app/build.gradle.kts
+          flutter build appbundle --release --build-name=1.0.9 --build-number=109 --dart-define=PLAY_FREEZES=false
+      - name: Sign only the testing bundle
+        env:
+          KS_B64: ${{ secrets.WOVEN_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.WOVEN_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.WOVEN_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.WOVEN_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$KS_B64"
+          key="$RUNNER_TEMP/play-upload.jks"
+          trap 'rm -f "$key"' EXIT
+          echo "$KS_B64" | base64 -d > "$key"
+          jarsigner -keystore "$key" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar Abide.aab flutter/build/app/outputs/bundle/release/app-release.aab "$ALIAS"
+          jarsigner -verify Abide.aab | grep 'jar verified'
+          keytool -printcert -jarfile Abide.aab | grep -F '05:D5:A4:5C:F5:2F:D1:41:A5:4E:2E:CF:D0:04:72:A5:68:C9:C0:BD:FF:D0:45:8E:44:BA:52:BF:E4:B5:BE:11'
+          unzip -p Abide.aab base/root/billing.properties | grep -Ex 'billing_client=(8|9)\.[0-9]+\.[0-9]+'
+          unzip -p Abide.aab base/assets/flutter_assets/assets/app_icon.png | sha256sum | grep -F e1f79f7ded973b46fbea2a4080f5a1b0a4b0f436ccb838dc70df0f03bb2d5fc2
+          unzip -Z1 Abide.aab | grep -F 'abide_book.png'
+          unzip -Z1 Abide.aab | grep -F 'abide_adaptive_background.png'
+          unzip -Z1 Abide.aab | grep -F 'abide_adaptive_foreground.png'
+          unzip -Z1 Abide.aab | grep -F 'study_icon_background.xml'
+          unzip -Z1 Abide.aab | grep -F 'study_icon_foreground.xml'
+          unzip -p Abide.aab base/assets/flutter_assets/assets/bom1920.json.gz | sha256sum | grep -F c9b53cff1e5e2266ad2858b635258ac3617d9336201b4baa5d8505af9859f8cd
+          test "$(unzip -Z1 Abide.aab | grep -Ec 'assets/dc1921/pages-[0-9]+\.zip$')" = 33
+          unzip -p Abide.aab base/assets/flutter_assets/assets/dc1921/readable.json.gz | sha256sum | grep -F 484a5f187a85606b4310c73a13dcd2583872d33bc1b5aa72bb7daf263d35b9b3
+          sha256sum Abide.aab
+      - uses: actions/upload-artifact@v4
+        with: { name: abide-play-testing-109, path: Abide.aab, if-no-files-found: error }

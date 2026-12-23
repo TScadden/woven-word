@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/seminary.dart';
+import '../widgets/study_reminder_tile.dart';
+import '../theme/ww_theme.dart';
+import '../widgets/study_bubble.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 final darkStudy = ValueNotifier(true);
@@ -51,30 +54,41 @@ class _StudySettingsState extends State<StudySettings> {
       child: Row(children: [
         Icon(icon, color: color, size: 25),
         const SizedBox(width: 9),
-        Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
       ]));
     Widget bubble(String label, bool active, VoidCallback tap,
         {IconData? icon, Color accent = blue, bool compact = false, String? hint}) {
       final face = active ? accent : dark ? const Color(0xff233643) : Colors.white;
       final edge = active ? Color.lerp(accent, Colors.black, .26)! :
           dark ? const Color(0xff354c5c) : const Color(0xffdce5eb);
-      final ink = active ? Colors.white : dark ? const Color(0xffe0ecf5) : const Color(0xff425b6a);
+      final ink = active ? studyInkOn(face) : dark ? const Color(0xffe0ecf5) : const Color(0xff425b6a);
       final radius = BorderRadius.circular(compact ? 40 : 19);
       return Semantics(selected: active, button: true, label: hint,
-        child: _RaisedChoice(face: face, edge: edge, radius: radius, onTap: tap,
-          border: active ? accent : edge, compact: compact,
+        child: StudyBubble(face: face, edge: edge, radius: radius.topLeft.x,
+          onPressed: tap, haptics: p.getBool(StudyFeedback.preferenceKey) ?? true,
+          border: active ? accent : edge, minHeight: compact ? 48 : 56,
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: compact ? 0 : 6),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               if (icon != null) ...[Icon(icon, color: ink, size: 22), const SizedBox(width: 7)],
               Flexible(child: Text(label, textAlign: TextAlign.center, style: TextStyle(
                 fontWeight: FontWeight.w900, fontSize: compact ? 15 : 17, color: ink))),
             ])));
     }
-    Widget choices(List<Widget> buttons, [double gap = 12]) => Row(children: [
-      for (final (i, button) in buttons.indexed) ...[
-        if (i > 0) SizedBox(width: gap),
-        Expanded(child: button),
-      ],
-    ]);
+    Widget choices(List<Widget> buttons, [double gap = 12]) => LayoutBuilder(
+      builder: (context, bounds) {
+        // Keep weekday controls comfortably tappable on small phones, and
+        // give wordy choices room for larger accessibility text.
+        final scaled = MediaQuery.textScalerOf(context).scale(15);
+        final minWidth = buttons.length == 7 ? 48.0 : (scaled > 20 ? 120.0 : 84.0);
+        final columns = ((bounds.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, buttons.length);
+        final width = (bounds.maxWidth - (columns - 1) * gap) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 10,
+          children: [for (final button in buttons) SizedBox(width: width, child: button)],
+        );
+      },
+    );
     Widget note(String text) => Padding(padding: const EdgeInsets.fromLTRB(4, 13, 4, 0),
       child: Text(text, style: TextStyle(fontWeight: FontWeight.w600,
         color: dark ? const Color(0xffb4cbd8) : const Color(0xff516b7d))));
@@ -97,6 +111,17 @@ class _StudySettingsState extends State<StudySettings> {
               save(p.setBool('study.dark', night));
             }, icon: night ? Icons.nightlight_round : Icons.wb_sunny_rounded,
               accent: const Color(0xff8861df))]),
+          heading('Feedback', Icons.vibration_rounded, const Color(0xff8861df)),
+          bubble(
+            (p.getBool(StudyFeedback.preferenceKey) ?? true) ? 'Touch feedback on' : 'Touch feedback off',
+            p.getBool(StudyFeedback.preferenceKey) ?? true,
+            () => save(p.setBool(StudyFeedback.preferenceKey,
+               !(p.getBool(StudyFeedback.preferenceKey) ?? true))),
+            icon: (p.getBool(StudyFeedback.preferenceKey) ?? true)
+                ? Icons.vibration_rounded : Icons.phone_android_rounded,
+            accent: const Color(0xff8861df),
+          ),
+          note('Gentle vibrations on navigation and confirmed study completion. Motion follows your device’s accessibility setting.'),
           heading('Study plan', Icons.auto_stories_rounded, green),
           bubble('Come, Follow Me', !s.seminary, () => save(p.setBool('study.seminary', false)),
             icon: !s.seminary ? Icons.check_circle_rounded : Icons.menu_book_rounded, accent: green),
@@ -122,6 +147,7 @@ class _StudySettingsState extends State<StudySettings> {
             bubble('Lesson ${s.number} · ${curriculum[year]![s.number-1]}', false, () async {
               final refs = curriculum[year]!;
               final n = await showModalBottomSheet<int>(context: context, showDragHandle: true,
+                sheetAnimationStyle: wwSheetAnimationStyle(context),
                 builder: (sheet) => SafeArea(child: ListView.builder(
                   itemCount: refs.length, itemExtent: 76,
                   controller: ScrollController(initialScrollOffset: (s.number-1)*76.0),
@@ -137,13 +163,14 @@ class _StudySettingsState extends State<StudySettings> {
             if (s.plan.isEmpty) note('Choose an earlier date or another weekday.'),
           ],
           const SizedBox(height: 18),
+          const StudyReminderTile(),
           bubble('Privacy policy', false, () async {
             const url = 'https://abide-study-privacy.piledecho64.chatgpt.site';
             try {
               if (await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication)) return;
             } catch (_) {}
             if (!context.mounted) return;
-            await showDialog<void>(context:context,builder:(ctx) => AlertDialog(
+            await wwShowDialog<void>(context:context,builder:(ctx) => AlertDialog(
               title: const Text('Abide privacy policy'),content:const SelectableText(url),
               actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close'))]));
           }, icon: Icons.privacy_tip_outlined),
@@ -151,33 +178,4 @@ class _StudySettingsState extends State<StudySettings> {
       ))),
     );
   }
-}
-
-class _RaisedChoice extends StatefulWidget {
-  const _RaisedChoice({required this.face, required this.edge, required this.radius,
-    required this.onTap, required this.border, required this.compact, required this.child});
-  final Color face, edge, border;
-  final BorderRadius radius;
-  final VoidCallback onTap;
-  final bool compact;
-  final Widget child;
-  @override
-  State<_RaisedChoice> createState() => _RaisedChoiceState();
-}
-
-class _RaisedChoiceState extends State<_RaisedChoice> {
-  bool down = false;
-  @override
-  Widget build(BuildContext context) => AnimatedContainer(
-    duration: const Duration(milliseconds: 80),
-    transform: Matrix4.translationValues(0, down ? 3 : 0, 0),
-    decoration: BoxDecoration(borderRadius: widget.radius,
-      boxShadow: [BoxShadow(color: widget.edge, offset: Offset(0, down ? 1 : 4))]),
-    child: Material(color: widget.face,
-      shape: RoundedRectangleBorder(borderRadius: widget.radius, side: BorderSide(color: widget.border, width: 2)),
-      child: InkWell(onTap: widget.onTap, borderRadius: widget.radius,
-        onHighlightChanged: (v) { if (mounted) setState(() => down = v); },
-        child: Container(constraints: BoxConstraints(minHeight: widget.compact ? 42 : 56),
-          padding: EdgeInsets.symmetric(vertical: 8, horizontal: widget.compact ? 0 : 6),
-          child: widget.child))));
 }

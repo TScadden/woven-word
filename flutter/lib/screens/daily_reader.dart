@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/bible_data.dart';
 import '../data/library_search.dart';
 import '../data/scripture_text.dart';
+import '../data/strongs_lookup.dart';
+import '../data/study_reflections.dart';
 import '../data/tradition.dart';
 import '../data/user_data.dart';
 import '../widgets/verse_matches.dart';
 import '../widgets/chapter_swipe.dart';
+import '../widgets/reader_appearance.dart';
+import '../widgets/word_tap_text.dart';
 import 'notebook.dart';
 import 'historical_reader.dart';
 
@@ -15,11 +20,12 @@ const _tints = [Color(0xffffdf88), Color(0xffb1e8a7), Color(0xffa9dcff),
 
 class ScriptureShelf extends StatefulWidget {
   const ScriptureShelf({super.key, required this.data, required this.texts,
-    required this.read, this.explore});
+    required this.read, this.explore, this.store});
   final BibleData data;
   final ScriptureText texts;
   final Future<void> Function(int, int, int?) read;
   final void Function(int, int)? explore;
+  final UserDataStore? store;
   @override
   State<ScriptureShelf> createState() => ScriptureShelfState();
 }
@@ -92,6 +98,44 @@ class ScriptureShelfState extends State<ScriptureShelf> {
     ]);
   }
 
+  Future<void> _bookmarks() async {
+    final store = widget.store;
+    if (store == null) return;
+    final user = store.data;
+    final refs = <(int, int)>[];
+    final historical = <(String, int, int, int)>[];
+    for (final key in user.bookmarksFor(user.activeProfileId)) {
+      final h = parseHistoricalBookmark(key);
+      if (h != null) { historical.add(h); continue; }
+      final ref = parseVerseKey(key);
+      if (ref == null || ref.$1 >= widget.data.books.length || ref.$2 < 1) continue;
+      final book = widget.data.books[ref.$1];
+      if (ref.$2 > book.chapters) continue;
+      final ch = book.start + ref.$2 - 1;
+      if (ref.$3 < 1 || ref.$3 > widget.data.chapters[ch].v) continue;
+      refs.add((ch, ref.$3));
+    }
+    refs.sort((a, b) => a.$1 == b.$1 ? a.$2.compareTo(b.$2) : a.$1.compareTo(b.$1));
+    final selected = await showModalBottomSheet<Object>(context: context,
+      useSafeArea: true, showDragHandle: true, isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: ListView(shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+          const Text('Bookmarks', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+          if (refs.isEmpty && historical.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text('No saved verses yet. Open the verse actions in a scripture reader to bookmark it.')),
+          for (final ref in refs) ListTile(leading: const Icon(Icons.bookmark_rounded),
+            title: Text(widget.data.refName(ref.$1, ref.$2)),
+            subtitle: Text(widget.texts.verseText(WwTranslation.kjv, widget.data, ref.$1, ref.$2),
+              maxLines: 2, overflow: TextOverflow.ellipsis),
+            onTap: () => Navigator.pop(ctx, ref)),
+          for (final ref in historical) ListTile(leading: const Icon(Icons.bookmark_rounded),
+            title: Text(historicalBookmarkLabel(ref)), onTap: () => Navigator.pop(ctx, ref)),
+        ])));
+    if (!mounted || selected == null) return;
+    if (selected is (int, int)) { _open(selected.$1, selected.$2); }
+    if (selected is (String, int, int, int)) { await openHistoricalBookmark(context, selected, store); }
+  }
+
   Widget _shelf(BuildContext context) {
     final data = widget.data;
     final ot = data.books.take(39).length;
@@ -143,10 +187,10 @@ class ScriptureShelfState extends State<ScriptureShelf> {
               const Color(0xff388cdb), const Color(0xff164b86), () => _volume(false), countColor),
             _cover('Book of Mormon', '1920 edition', '15 books', Icons.menu_book_rounded,
               const Color(0xff269fba), const Color(0xff126079), () => Navigator.push<void>(context,
-                MaterialPageRoute(builder: (_) => const HistoricalBomShelf())), countColor),
+                MaterialPageRoute(builder: (_) => HistoricalBomShelf(store: widget.store))), countColor),
             _cover('Doctrine & Covenants', '1921 facsimile', '136 sections', Icons.description_rounded,
               const Color(0xff5973c4), const Color(0xff37477e), () => Navigator.push<void>(context,
-                MaterialPageRoute(builder: (_) => const HistoricalDcSource())), countColor),
+                MaterialPageRoute(builder: (_) => HistoricalDcSource(store: widget.store))), countColor),
           ]);
       }),
       if (widget.explore != null) ...[
@@ -182,6 +226,8 @@ class ScriptureShelfState extends State<ScriptureShelf> {
       appBar: AppBar(
         title: Text(old == null ? 'Scriptures' : old! ? 'Old Testament' : 'New Testament',
             style: const TextStyle(fontWeight: FontWeight.w900)),
+        actions: [if (widget.store != null) IconButton(tooltip: 'Bookmarks',
+          icon: const Icon(Icons.bookmarks_outlined), onPressed: _bookmarks)],
         leading: old != null ? IconButton(
           tooltip: 'Back to scripture library', icon: const Icon(Icons.arrow_back),
           onPressed: () => setState(() { old = null; query = ''; search.clear(); }),
@@ -264,13 +310,13 @@ class DailyReader extends StatefulWidget {
   State<DailyReader> createState() => _DailyReaderState();
 }
 
-class _DailyReaderState extends State<DailyReader> {
+class _DailyReaderState extends State<DailyReader> with ReaderAppearanceState<DailyReader> {
   late int ch = widget.chapter;
   late int start = widget.first;
   late int? end = widget.last;
-  double font = 20;
-  Color get _green => Theme.of(context).colorScheme.primary;
-  Color get _ink => Theme.of(context).colorScheme.onSurface;
+  ThemeData get _readerTheme => appearance.theme(Theme.of(context));
+  Color get _green => _readerTheme.colorScheme.primary;
+  Color get _ink => _readerTheme.colorScheme.onSurface;
   int revision = 0;
   UserData get data => widget.store.data;
   String get id => data.activeProfileId;
@@ -289,6 +335,98 @@ class _DailyReaderState extends State<DailyReader> {
       }
     }
   }
+
+  Future<void> _wordStudy(int v, String line, int wordIndex) async {
+    final word = strongWordLabel(line, wordIndex);
+    if (word == null || !mounted) return;
+    final chapter = widget.data.chapters[ch];
+    final currentChapter = ch;
+    final result = StrongLookup.shared.word(chapter.b, chapter.c, v, line, wordIndex);
+    await showModalBottomSheet<void>(context: context, useSafeArea: true,
+      isScrollControlled: true, showDragHandle: true,
+      builder: (ctx) => Theme(data: _readerTheme, child: Builder(builder: (ctx) =>
+        Material(color: Theme.of(ctx).colorScheme.surface, child: SafeArea(
+          child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(word, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+              Text('${widget.data.refName(currentChapter, v)} • KJV word study'),
+              const SizedBox(height: 16),
+              FutureBuilder<List<StrongDefinition>>(future: result, builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) return const Text('Word study could not load. Close and tap the word again to retry.');
+                final definitions = snapshot.data ?? const [];
+                if (definitions.isEmpty) return const Text('No verified Strong’s entry is available for this word in the KJV edition.');
+                final insight = readerWordContext(widget.data, widget.texts,
+                  currentChapter, v, definitions.map((d) => d.id).toSet());
+                final tradition = readerVerseTradition(widget.data, currentChapter, v);
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (final entry in definitions) Card(child: Padding(padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Strong’s ${entry.id} • ${entry.language}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      SelectableText(entry.lemma, style: const TextStyle(fontSize: 28)),
+                      Text(entry.transliteration),
+                      const SizedBox(height: 10),
+                      Text(entry.definition),
+                    ]))),
+                  if (insight != null) ...[
+                    const SizedBox(height: 12),
+                    const Text('In this verse', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                    Text(insight.body), Text(insight.sourceLabel),
+                  ],
+                  if (tradition != null) ...[
+                    const SizedBox(height: 12),
+                    Text(tradition.title, style: const TextStyle(fontWeight: FontWeight.w900)),
+                    Text(tradition.body), Text(tradition.sourceLabel),
+                  ],
+                  const SizedBox(height: 16),
+                  const Text('Historical concordance definitions are word meanings, not a complete interpretation of the verse. Tagged KJV: CrossWire / eBible.org. Hebrew dictionary: Open Scriptures (CC BY 4.0); Greek dictionary: Ulrik Sandborg-Petersen (CC0).'),
+                  Wrap(children: [
+                    TextButton(onPressed: () => launchUrl(Uri.parse('https://ebible.org/eng-kjv2006/'), mode: LaunchMode.externalApplication), child: const Text('Tagged KJV source')),
+                    TextButton(onPressed: () => launchUrl(Uri.parse('https://github.com/openscriptures/HebrewLexicon'), mode: LaunchMode.externalApplication), child: const Text('Hebrew source')),
+                    TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by/4.0/'), mode: LaunchMode.externalApplication), child: const Text('CC BY 4.0')),
+                    TextButton(onPressed: () => launchUrl(Uri.parse('https://github.com/morphgnt/strongs-dictionary-xml'), mode: LaunchMode.externalApplication), child: const Text('Greek source')),
+                    TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/publicdomain/zero/1.0/'), mode: LaunchMode.externalApplication), child: const Text('CC0')),
+                  ]),
+                ]);
+              }),
+            ])))))));
+  }
+
+  Future<void> _compareVerse(int v, String line) async {
+    final chapter = ch;
+    final other = widget.texts.exactChapterVerses(WwTranslation.web, widget.data, chapter);
+    final original = widget.texts.exactChapterVerses(WwTranslation.kjv, widget.data, chapter);
+    await showModalBottomSheet<void>(context: context, useSafeArea: true,
+      isScrollControlled: true, showDragHandle: true, builder: (ctx) =>
+        Theme(data: _readerTheme, child: Builder(builder: (ctx) => Material(
+          color: Theme.of(ctx).colorScheme.surface, child: SafeArea(child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(widget.data.refName(chapter, v), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+              const Text('Compare translations'),
+              if (other.length != original.length && other.isNotEmpty)
+                const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('These editions number this chapter differently; compare the same numbered verses with care.')),
+              const SizedBox(height: 12),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: _comparisonCard(ctx, 'KJV', line)),
+                const SizedBox(width: 8),
+                Expanded(child: _comparisonCard(ctx, 'WEB', v <= other.length ? other[v - 1] : 'This verse number is unavailable in the World English Bible.')),
+              ]),
+            ])))))));
+  }
+
+  Widget _comparisonCard(BuildContext context, String label, String line) => Container(
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(18)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+      const SizedBox(height: 8),
+      SelectableText(line, style: appearance.textStyle(context).copyWith(fontSize: (appearance.size - 2).clamp(16, 28))),
+    ]));
 
   Future<void> _mark(int v, String line, int a, int b) async {
     if (a < 0 || a >= b || b > line.length) return;
@@ -322,6 +460,12 @@ class _DailyReaderState extends State<DailyReader> {
                 onPressed: () => Navigator.pop(sheet, color.index),
               ),
           ]),
+          ListTile(leading: Icon(data.bookmarked(id, key) ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
+            title: Text(data.bookmarked(id, key) ? 'Remove bookmark' : 'Bookmark verse'),
+            onTap: () => Navigator.pop(sheet, -4)),
+          ListTile(leading: const Icon(Icons.compare_arrows_rounded),
+            title: const Text('Compare translations'),
+            onTap: () => Navigator.pop(sheet, -5)),
           if (note.isNotEmpty) Text(note),
           ListTile(leading: const Icon(Icons.edit_note_rounded),
               title: Text(note.isEmpty ? 'Highlight and add note' : 'Edit highlight note'),
@@ -335,7 +479,13 @@ class _DailyReaderState extends State<DailyReader> {
       )),
     );
     if (action == null || !mounted) return;
-    if (action == -3) {
+    if (action == -5) {
+      await _compareVerse(v, line);
+      return;
+    }
+    if (action == -4) {
+      data.setBookmark(id, key, !data.bookmarked(id, key));
+    } else if (action == -3) {
       data.clearSpanRange(id, 'kjv', key, a, b, verseText: line);
     } else if (action >= 0) {
       data.applySpan(id, 'kjv', span(HlColor.values[action]), verseText: line);
@@ -415,18 +565,31 @@ class _DailyReaderState extends State<DailyReader> {
         SizedBox(width: 42, child: TextButton(
           style: TextButton.styleFrom(padding: EdgeInsets.zero),
           onPressed: () => _mark(v, line, 0, line.length),
-          child: Text('$v', style: const TextStyle(fontWeight: FontWeight.w900)))),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('$v', style: const TextStyle(fontWeight: FontWeight.w900)),
+            if (data.bookmarked(id, key)) const Icon(Icons.bookmark_rounded, size: 14),
+          ]))),
         Expanded(child: Padding(padding: const EdgeInsets.only(top: 6),
-          child: SelectableText.rich(
-            TextSpan(children: children),
+          child: WordTapText(
+            text: TextSpan(children: children),
             key: ValueKey((ch, v, revision)),
-            style: TextStyle(fontFamily: 'Georgia', fontFamilyFallback: const ['serif'],
-                fontSize: font, height: 1.55, color: _ink),
+            style: appearance.textStyle(context).copyWith(color: _ink),
+            onWordOffset: (offset) {
+              final word = strongWordAt(line, offset);
+              if (word != null) _wordStudy(v, line, word);
+            },
             contextMenuBuilder: (context, state) {
               final sel = state.currentTextEditingValue.selection;
               return AdaptiveTextSelectionToolbar.buttonItems(
                 anchors: state.contextMenuAnchors,
                 buttonItems: [
+                  if (sel.isValid && !sel.isCollapsed &&
+                      strongWordAt(line, sel.start) != null &&
+                      strongWordAt(line, sel.start) == strongWordAt(line, sel.end - 1))
+                    ContextMenuButtonItem(label: 'Study word', onPressed: () {
+                      state.hideToolbar();
+                      _wordStudy(v, line, strongWordAt(line, sel.start)!);
+                    }),
                   if (sel.isValid && !sel.isCollapsed)
                     ContextMenuButtonItem(label: 'Highlight / Note', onPressed: () {
                       state.hideToolbar();
@@ -455,15 +618,19 @@ class _DailyReaderState extends State<DailyReader> {
   Widget build(BuildContext context) {
     final bible = widget.data;
     final lines = widget.texts.chapterVerses(WwTranslation.kjv, bible, ch);
+    if (lines.isEmpty) {
+      return Scaffold(appBar: AppBar(title: Text(bible.chapterName(ch))),
+        body: const Center(child: Text('Scripture text unavailable.')));
+    }
     final last = (end ?? lines.length).clamp(1, lines.length);
     final first = start.clamp(1, last);
-    return Scaffold(
+    return Theme(data: _readerTheme, child: Builder(builder: (context) => Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         title: Text(bible.chapterName(ch)),
         actions: [
           IconButton(tooltip: 'Text size', icon: const Icon(Icons.text_fields),
-              onPressed: () => setState(() => font = font == 20 ? 24 : font == 24 ? 17 : 20)),
+              onPressed: readingAppearance),
         ],
       ),
       body: SafeArea(child: Center(child: ConstrainedBox(
@@ -485,7 +652,7 @@ class _DailyReaderState extends State<DailyReader> {
                 Text('${bible.refName(ch, first)}${last == first ? '' : '–$last'}',
                     style: TextStyle(fontSize: 22, color: _ink, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
-                const Text('Hold words to highlight or add a note. Tap a verse number for the whole verse.'),
+                const Text('Tap a word to study its meaning. Hold words to highlight or add a note. Tap a verse number to bookmark or compare translations.'),
               ]),
             ),
             for (var v = first; v <= last; v++) _verse(v, lines[v - 1]),
@@ -507,6 +674,6 @@ class _DailyReaderState extends State<DailyReader> {
           ],
         )),
       ))),
-    );
+    )));
   }
 }

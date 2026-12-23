@@ -3,8 +3,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/bible_data.dart';
 import '../data/come_follow_me.dart';
+import '../data/study_progress.dart';
 import '../data/user_data.dart';
+import '../data/historical_scripture.dart';
 import '../theme/ww_theme.dart';
+import 'study_recap_screen.dart';
 
 Future<String?> editStudyNote(BuildContext context, String title, String quote, String initial) {
   var draft = initial;
@@ -88,6 +91,13 @@ class _StudyNotebookState extends State<StudyNotebook> {
     final pos = parseVerseKey(key);
     if (pos == null) return key;
     final (b, ch, v) = pos;
+    if (t == historicalBomKey && b >= 0 && b < historicalBomBookNames.length) {
+      return '${historicalBomBookNames[b]} $ch:$v · 1920 edition';
+    }
+    if (t == historicalDcKey && b == 0) {
+      return ch == 137 ? 'Official Declaration 1 · paragraph $v · 1921 edition'
+          : 'D&C $ch:$v · 1921 edition';
+    }
     final name = b >= 0 && b < widget.bible.books.length
         ? widget.bible.books[b].name : widget.extraName?.call(b) ?? 'Book $b';
     return '$name $ch:$v · ${t.toUpperCase()}';
@@ -149,6 +159,16 @@ class _StudyNotebookState extends State<StudyNotebook> {
     for (var i = 0; i < lessons.length; i++) {
       final key = 'cfm.discussion.$i.$id';
       final note = widget.prefs.getString(key) ?? '';
+      for (var day = 0; day < 7; day++) {
+        final refKey = studyReflectionKey(id, i, day);
+        final reflection = widget.prefs.getString(refKey) ?? '';
+        if (reflection.isEmpty) continue;
+        yield _Entry('${dayNames[day]} · ${dayLabel(i, day)} · Reflection', lessons[i].title, reflection,
+          (v) async {
+            final saved = v.isEmpty ? await widget.prefs.remove(refKey) : await widget.prefs.setString(refKey, v);
+            if (!saved) throw StateError('Save failed');
+          });
+      }
       if (note.isEmpty) continue;
       yield _Entry('Sunday · ${dayLabel(i, 7)} · ${2026 + i ~/ 52}', lessons[i].title, note,
           (v) async {
@@ -201,6 +221,23 @@ class _StudyNotebookState extends State<StudyNotebook> {
                     const Text('Saved on this device'),
                   ])),
                 ]),
+                const SizedBox(height: 18),
+                Material(
+                  color: const Color(0xff205d91),
+                  borderRadius: BorderRadius.circular(24),
+                  child: InkWell(borderRadius: BorderRadius.circular(24),
+                    onTap: () => Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
+                      StudyRecapScreen(bible: widget.bible, prefs: widget.prefs, profileId: id))),
+                    child: const Padding(padding: EdgeInsets.all(16), child: Row(children: [
+                      Icon(Icons.insights_rounded, size: 30, color: Colors.white),
+                      SizedBox(width: 12),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Weekly recap', style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 18)),
+                        Text('Revisit what you studied and learned', style: TextStyle(color: Colors.white70)),
+                      ])),
+                      Icon(Icons.chevron_right_rounded, color: Colors.white),
+                    ]))),
+                ),
                 const SizedBox(height: 18),
                 TextField(
                   decoration: const InputDecoration(prefixIcon: Icon(Icons.search),

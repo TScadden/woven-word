@@ -278,6 +278,38 @@ StudyInsight? _insight(BibleData data, ScriptureText texts, List<ReadingPart> pa
   return null;
 }
 
+/// Context for the exact verse and Strong’s identifier, if curated and
+/// verified against the original-language verse. Generic dictionary glosses
+/// never acquire a speculative historical claim.
+StudyInsight? readerWordContext(BibleData data, ScriptureText texts, int ch,
+    int v, Set<String> ids) {
+  if (ch < 0 || ch >= data.chapters.length ||
+      !texts.hasTranslation(WwTranslation.hebrew)) { return null; }
+  final chapter = data.chapters[ch];
+  for (final (b, c, verse, hv, word, transliteration, strongs, note) in _hebrew) {
+    if (b != chapter.b || c != chapter.c || verse != v ||
+        !ids.contains('H$strongs')) { continue; }
+    final lines = texts.exactChapterVerses(WwTranslation.hebrew, data, ch);
+    if (hv < 1 || hv > lines.length ||
+        !_consonants(lines[hv - 1]).contains(_consonants(word))) { continue; }
+    return StudyInsight('Hebrew word study', data.refName(ch, v),
+        '$word · $transliteration', note, 'Strong’s H$strongs',
+        'https://biblehub.com/strongs/hebrew/$strongs.htm');
+  }
+  return null;
+}
+
+StudyInsight? readerVerseTradition(BibleData data, int ch, int v) {
+  if (ch < 0 || ch >= data.chapters.length) return null;
+  final chapter = data.chapters[ch];
+  for (final (b, c, verse, title, note, source, url) in _traditions) {
+    if (b == chapter.b && c == chapter.c && verse == v) {
+      return StudyInsight('Jewish tradition', data.refName(ch, v), title, note, source, url);
+    }
+  }
+  return null;
+}
+
 /// Returns one optional insight and one reflection tied to actual assigned
 /// text, including days without a new reading and external scripture lessons.
 StudyReflection studyReflection(BibleData data, ScriptureText texts, int week,

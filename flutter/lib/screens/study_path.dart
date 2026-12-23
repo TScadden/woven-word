@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,7 +9,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/bible_data.dart';
 import '../data/come_follow_me.dart';
 import '../data/study_reflections.dart';
+import '../data/study_progress.dart';
 import '../data/scripture_text.dart';
+import '../theme/ww_theme.dart';
+import '../widgets/study_bubble.dart';
 
 import 'study_settings.dart';
 import 'connection_explorer.dart';
@@ -55,6 +59,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   Color get _ink => Theme.of(context).colorScheme.onSurface;
   bool get _dark => Theme.of(context).brightness == Brightness.dark;
   FreezeStore? _store;
+  bool get _haptics => _prefs?.getBool(StudyFeedback.preferenceKey) ?? true;
   Schedule? get _schedule => _prefs == null ? null : Schedule(_prefs!, _now);
   int get _first => _schedule?.pin == 2027 ? 52 : 0;
   int get _end => _schedule?.pin == 2026 ? 52 : lessons.length;
@@ -81,7 +86,8 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   Future<void> _settings() async {
     final s = _schedule;
     if (s == null) return;
-    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => StudySettings(s)));
+    StudyFeedback.select(_haptics);
+    await Navigator.push<void>(context, WwPageRoute(builder: (_) => StudySettings(s)));
     if (mounted) _reset();
   }
   Set<int> get _history => {..._previousDays, ..._slots.values};
@@ -103,8 +109,9 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
             tapTargetSize: MaterialTapTargetSize.padded,
           ),
           onPressed: store == null ? null : () async {
+            StudyFeedback.select(_haptics);
             await Navigator.push<void>(context,
-                MaterialPageRoute(builder: (_) => StreakScreen(_history, store)));
+                WwPageRoute(builder: (_) => StreakScreen(_history, store)));
             if (mounted) setState(() {});
           },
           child: ExcludeSemantics(
@@ -137,7 +144,8 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     final address = verseAddress(widget.data, WwTradition.none,
         ref.split(RegExp(r'[–;,]')).first.replaceAll(': ', ':').replaceFirstMapped(RegExp(r' (\d+)$'), (m) => ' ${m[1]}:1'));
     final result = await showModalBottomSheet<String>(context: context, showDragHandle: true,
-      isScrollControlled: true, builder: (ctx) => SafeArea(child: SingleChildScrollView(
+      isScrollControlled: true, sheetAnimationStyle: wwSheetAnimationStyle(context),
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20,0,20,24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Lesson $n · ${MaterialLocalizations.of(ctx).formatMediumDate(date)}'),
@@ -173,22 +181,19 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
         if (index == 0) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              IconButton(tooltip: 'Previous class', onPressed: start == 0 ? null : () => setState(() => _class = start-1), icon: const Icon(Icons.chevron_left)),
+              IconButton(tooltip: 'Previous class', onPressed: start == 0 ? null : () { StudyFeedback.select(_haptics); setState(() => _class = start-1); }, icon: const Icon(Icons.chevron_left)),
               Expanded(child: Text(dates.formatMediumDate(date), textAlign: TextAlign.center,
                 style: const TextStyle(fontWeight: FontWeight.w900,fontSize:17))),
-              IconButton(tooltip: 'Next class', onPressed: start+1 == plan.length ? null : () => setState(() => _class = start+1), icon: const Icon(Icons.chevron_right)),
+              IconButton(tooltip: 'Next class', onPressed: start+1 == plan.length ? null : () { StudyFeedback.select(_haptics); setState(() => _class = start+1); }, icon: const Icon(Icons.chevron_right)),
             ]),
-            Container(padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: const Color(0xff238349),borderRadius: BorderRadius.circular(20)),
+            StudyRaisedPanel(face: const Color(0xff238349), edge: const Color(0xff185e35),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
                 Text('$year · ${year == 2026 ? "OLD" : "NEW"} TESTAMENT · LESSON $n',
                   style: const TextStyle(color: Colors.white,fontWeight: FontWeight.w800,fontSize:12)),
                 const SizedBox(height:6),
                 Text(refs[n-1],style: const TextStyle(color: Colors.white,fontSize:22,fontWeight:FontWeight.w900)),
                 const SizedBox(height:8),
-                Row(children: [Expanded(child: LinearProgressIndicator(value: count/refs.length,
-                  color: Colors.white,backgroundColor: Colors.white30,minHeight:7,borderRadius:BorderRadius.circular(5))),
-                  const SizedBox(width:12),Text('$count / ${refs.length} lessons',style:const TextStyle(color:Colors.white))]),
+                _cardProgress(count / refs.length, '$count / ${refs.length} lessons'),
               ])),
             Row(children: [Expanded(child:_heading('Class schedule')),
               IconButton(tooltip:'Edit class schedule',onPressed:_settings,icon:const Icon(Icons.tune))]),
@@ -288,6 +293,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     final next = Map.of(_slots);
     if (next.remove(key) == null) next[key] = studyDay(_now);
     setState(() => _saving = true);
+    final completing = next.containsKey(key);
     var ok = false;
     try {
       ok = await prefs.setStringList(_key,
@@ -304,7 +310,13 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
           ..addAll(next);
       }
     });
-    if (!ok) _warn();
+    if (!ok) {
+      _warn();
+    } else if (completing) {
+      await StudyFeedback.complete(_haptics);
+    } else {
+      await StudyFeedback.select(_haptics);
+    }
   }
 
   Future<void> _open(String url) async {
@@ -317,7 +329,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
       // Keep the address accessible when no browser is installed.
     }
     if (!mounted) return;
-    await showDialog<void>(context: context, builder: (_) => AlertDialog(
+    await wwShowDialog<void>(context: context, builder: (_) => AlertDialog(
       title: const Text('Open this address in your browser'),
       content: SelectableText(url),
     ));
@@ -326,6 +338,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   void _move(int delta) {
     final position = _week * 7 + _day + delta;
     if (position < _first * 7 || position >= _end * 7) return;
+    StudyFeedback.select(_haptics);
     _go(position ~/ 7, position % 7);
   }
 
@@ -336,12 +349,14 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   });
 
   Future<void> _browse(int year) async {
+    StudyFeedback.select(_haptics);
     final start = year == 2026 ? 0 : 52;
     final value = await showModalBottomSheet<int>(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
       showDragHandle: true,
       isScrollControlled: true,
+      sheetAnimationStyle: wwSheetAnimationStyle(context),
       builder: (_) => Theme(data: Theme.of(context), child: FractionallySizedBox(
         heightFactor: 0.78,
         child: Column(children: [
@@ -397,15 +412,17 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
   }
 
   Widget _button(String label, VoidCallback action, Color color) {
-    return FilledButton(
-      style: FilledButton.styleFrom(
-        backgroundColor: color, foregroundColor: Colors.white,
-        minimumSize: const Size.fromHeight(54),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        textStyle: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 16),
-      ),
+    return StudyBubble(
+      face: color,
+      edge: Color.lerp(color, Colors.black, .24)!,
+      radius: 18,
+      minHeight: 54,
+      // Completion feedback must follow successful local persistence, never
+      // the initial tap. Undo is also acknowledged only after storage.
+      haptics: _haptics && label != 'MARK COMPLETE' && label != 'UNDO COMPLETION',
       onPressed: action,
-      child: Text(label, style: const TextStyle(fontFamily: 'Roboto')),
+      child: Text(label, textAlign: TextAlign.center, style: TextStyle(
+        color: studyInkOn(color), fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 16)),
     );
   }
 
@@ -508,10 +525,9 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
             label: Text('${weekLabel(week)} · $year',
                 style: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w800)),
           ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(18, 14, 12, 12),
-          decoration: BoxDecoration(color: const Color(0xff238349),
-              borderRadius: BorderRadius.circular(21)),
+        StudyRaisedPanel(
+          padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+          face: const Color(0xff238349), edge: const Color(0xff185e35),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${week == _today ? 'THIS WEEK  ·  ' : ''}${old ? 'OLD' : 'NEW'} TESTAMENT · ${week % 52 + 1}',
                 style: const TextStyle(color: Colors.white, fontSize: 12,
@@ -520,13 +536,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
             Text(lesson.title, style: const TextStyle(color: Colors.white,
                 fontSize: 23, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
-            Row(children: [
-              Expanded(child: LinearProgressIndicator(value: count / 52, minHeight: 7,
-                  borderRadius: BorderRadius.circular(5), color: Colors.white,
-                  backgroundColor: Colors.white30)),
-              const SizedBox(width: 12),
-              Text('$count / 52 weeks', style: const TextStyle(color: Colors.white)),
-            ]),
+            _cardProgress(count / 52, '$count / 52 weeks'),
           ]),
         ),
         const SizedBox(height: 8),
@@ -551,15 +561,14 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
           const SizedBox(height: 18),
           _heading('Explore connections'),
           const SizedBox(height: 10),
-          Material(
-            color: _dark ? const Color(0xff193645) : const Color(0xffe4f6ff),
-            borderRadius: BorderRadius.circular(18),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => setState(() => _trail.add(focus)),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          StudyBubble(
+            face: _dark ? const Color(0xff193645) : const Color(0xffe4f6ff),
+            edge: _dark ? const Color(0xff102631) : const Color(0xffb8dce9),
+            radius: 18,
+            haptics: _haptics,
+            onPressed: () => setState(() => _trail.add(focus)),
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${data.refName(focus.$1, focus.$2)} · KJV',
                       style: TextStyle(color: _dark ? const Color(0xff91dafa) : const Color(0xff006ca6), fontWeight: FontWeight.w900, fontSize: 17)),
                   const SizedBox(height: 6),
@@ -569,8 +578,6 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                   Text('${related.length} linked verses  →', style: TextStyle(
                       color: _dark ? const Color(0xff91dafa) : const Color(0xff006ca6), fontWeight: FontWeight.w900)),
                 ]),
-              ),
-            ),
           ),
           for (final row in related.take(2))
             ListTile(
@@ -597,6 +604,28 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     );
   }
 
+  Widget _cardProgress(double value, String label) {
+    final meter = TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: value.clamp(0.0, 1.0).toDouble()),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 220),
+      builder: (context, progress, _) => LinearProgressIndicator(
+        value: progress, minHeight: 7,
+        borderRadius: BorderRadius.circular(5),
+        color: Colors.white, backgroundColor: Colors.white30,
+      ),
+    );
+    final caption = Text(label, style: const TextStyle(color: Colors.white));
+    return LayoutBuilder(builder: (context, bounds) =>
+      bounds.maxWidth < 250 || MediaQuery.textScalerOf(context).scale(14) > 18
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            meter, const SizedBox(height: 6), caption,
+          ])
+        : Row(children: [
+            Expanded(child: meter), const SizedBox(width: 12), caption,
+          ]));
+  }
+
   Widget _heading(String title) => Text(title, style: TextStyle(
       color: _ink, fontSize: 19, fontWeight: FontWeight.w900));
 
@@ -605,7 +634,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
 
   Future<void> _writeNote(int week) async {
     var draft = _note(week);
-    final value = await showDialog<String>(
+    final value = await wwShowDialog<String>(
       context: context,
       builder: (ctx) => Theme(
         data: Theme.of(context),
@@ -629,6 +658,34 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
       final saved = await _prefs?.setString(_noteKey(week), value);
       if (!mounted) return;
       if (saved != true) _warn();
+      setState(() {});
+    } catch (_) {
+      if (mounted) _warn();
+    }
+  }
+
+  String _reflectionNote(int week, int day) => _prefs?.getString(
+      studyReflectionKey(widget.profileId, week, day)) ?? '';
+
+  Future<void> _writeReflectionNote(int week, int day) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    var draft = _reflectionNote(week, day);
+    final value = await showDialog<String>(context: context, builder: (ctx) =>
+      AlertDialog(scrollable: true, title: const Text('Your reflection'),
+        content: TextFormField(initialValue: draft, autofocus: true, minLines: 3,
+          maxLines: 6, maxLength: 800, onChanged: (text) => draft = text,
+          decoration: const InputDecoration(hintText: 'What did you learn from this passage?')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, draft.trim()), child: const Text('Save')),
+        ]));
+    if (value == null || !mounted) return;
+    try {
+      final key = studyReflectionKey(widget.profileId, week, day);
+      final saved = value.isEmpty ? await prefs.remove(key) : await prefs.setString(key, value);
+      if (!mounted) return;
+      if (!saved) _warn();
       setState(() {});
     } catch (_) {
       if (mounted) _warn();
@@ -666,6 +723,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
     final focus = parts.where((p) => p.chapter != null).firstOrNull;
     final result = await showModalBottomSheet<String>(
       context: context, isScrollControlled: true, useSafeArea: true,
+      sheetAnimationStyle: wwSheetAnimationStyle(context),
       backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (sheet) => Theme(
         data: Theme.of(context),
@@ -693,6 +751,13 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                     color: Theme.of(sheet).colorScheme.primary)),
             const SizedBox(height: 5),
             Text(reflection.question, style: TextStyle(fontSize: 16, height: 1.4, color: _ink)),
+            if (_reflectionNote(week, i).isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(_reflectionNote(week, i)),
+            ],
+            TextButton.icon(icon: const Icon(Icons.edit_note_rounded),
+              onPressed: () => Navigator.pop(sheet, 'reflection'),
+              label: Text(_reflectionNote(week, i).isEmpty ? 'Write a reflection' : 'Edit reflection')),
             if (review) ...[
               const SizedBox(height: 12),
               Text('Discuss at church · ${dayLabel(week, 7)}',
@@ -761,6 +826,9 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
       await _open(manualUrl(week));
     } else if (result == 'insight' && insight != null) {
       await _open(insight.sourceUrl);
+    } else if (result == 'reflection') {
+      await _writeReflectionNote(week, i);
+      if (mounted) await _stop(week, i, parts);
     } else if (result == 'note') {
       await _writeNote(week);
       if (mounted) await _stop(week, i, parts);
@@ -798,7 +866,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
       final width = bounds.maxWidth;
       final textSize = MediaQuery.textScalerOf(context).scale(15);
       final compact = width < 310 || textSize > 19;
-      final stride = compact ? 120 + textSize * 4 : 94.0;
+      final stride = compact ? 124 + textSize * 4.5 : 94.0;
       final points = [
         for (var i = start; i < end; i++)
           Offset(width * (compact ? [0.36, 0.59, 0.64, 0.41][i % 4]
@@ -832,6 +900,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
         ? const Color(0xff0476bb) : const Color(0xffb8c7d6);
     final state = done ? 'Completed' : current ? 'Up next' : 'Reading ${i + 1}';
     void open() {
+      StudyFeedback.select(_haptics);
       if (classDate != null) {
         _lesson(classDate,i);
       } else {
@@ -865,10 +934,20 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
                   child: Container(
                     decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(36),
                         boxShadow: [BoxShadow(offset: const Offset(0, 6), color: shadow)]),
-                    child: Icon(done ? Icons.check_rounded : classDate != null ? (current ? Icons.auto_stories_rounded : Icons.star_rounded) : i == 6
-                        ? Icons.forum_rounded : i == 0 ? Icons.church_rounded
-                        : current ? Icons.auto_stories_rounded : Icons.star_rounded, size: 33,
-                        color: done || current ? Colors.white : const Color(0xff8399af)),
+                    child: AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero : const Duration(milliseconds: 240),
+                      transitionBuilder: (child, animation) => ScaleTransition(
+                        scale: Tween<double>(begin: .8, end: 1).animate(
+                          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+                        child: FadeTransition(opacity: animation, child: child),
+                      ),
+                      child: Icon(done ? Icons.check_rounded : classDate != null ? (current ? Icons.auto_stories_rounded : Icons.star_rounded) : i == 6
+                          ? Icons.forum_rounded : i == 0 ? Icons.church_rounded
+                          : current ? Icons.auto_stories_rounded : Icons.star_rounded,
+                          key: ValueKey('symbol-$week-$i-$done-$current'), size: 33,
+                          color: done || current ? Colors.white : const Color(0xff8399af)),
+                    ),
                   ),
                 ),
               ),
@@ -884,17 +963,25 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
             height: compact ? null : 86,
             child: ExcludeSemantics(child: InkWell(
               borderRadius: BorderRadius.circular(14),
+              enableFeedback: false,
               onTap: open,
               child: Column(mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: compact ? CrossAxisAlignment.center
                     : left ? CrossAxisAlignment.start : CrossAxisAlignment.end,
                 children: [
                   Text(today ? 'TODAY · ${dayLabel(week, i)}' : date,
+                      maxLines: compact ? 2 : 1, overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: FontWeight.w900,
                           color: _dark ? const Color(0xffadd8ed) : today ? const Color(0xff0075b2) : const Color(0xff536779), fontSize: 13)),
-                  Text(label, maxLines: classDate == null ? null : 2, overflow: TextOverflow.ellipsis, textAlign: compact ? TextAlign.center : left ? TextAlign.left : TextAlign.right,
+                  if (compact)
+                    Text(label, maxLines: 3, overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800,
+                        fontSize: 15, color: done ? (_dark ? _green : const Color(0xff257d13)) : _ink))
+                  else
+                    Flexible(child: Text(label, maxLines: 3, overflow: TextOverflow.ellipsis,
+                      textAlign: left ? TextAlign.left : TextAlign.right,
                       style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15,
-                          color: done ? (_dark ? _green : const Color(0xff257d13)) : _ink)),
+                        color: done ? (_dark ? _green : const Color(0xff257d13)) : _ink))),
                 ]),
             )),
           ),
@@ -924,7 +1011,7 @@ class StudyPathState extends State<StudyPath> with WidgetsBindingObserver {
         if (bible != null) {
           setState(() => _trail.add(bible));
         } else {
-          Navigator.push<Passage>(context, MaterialPageRoute(builder: (_) =>
+          Navigator.push<Passage>(context, WwPageRoute(builder: (_) =>
             ConnectionExplorer.historical(
               data: widget.data, texts: widget.texts,
               translation: WwTranslation.kjv, historicalStart: node,
@@ -961,5 +1048,6 @@ class _TrailPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TrailPainter oldDelegate) => true;
+  bool shouldRepaint(_TrailPainter oldDelegate) =>
+      !listEquals(points, oldDelegate.points) || !listEquals(done, oldDelegate.done);
 }

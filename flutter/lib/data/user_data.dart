@@ -25,6 +25,31 @@ String verseKey(int bookIndex, int chapterInBook, int verse) =>
   return (book, chapter, verse);
 }
 
+const historicalBomKey = 'bom1920';
+const historicalDcKey = 'dc1921';
+
+String historicalBookmarkKey(String edition, String verse) => '$edition:$verse';
+
+(String, int, int, int)? parseHistoricalBookmark(String key) {
+  final pieces = key.split(':');
+  if (pieces.length != 2) return null;
+  final ref = parseVerseKey(pieces[1]);
+  if (ref == null || ref.$2 < 1 || ref.$3 < 1) return null;
+  if (pieces[0] == historicalBomKey && ref.$1 >= 0 && ref.$1 < 15) {
+    return (pieces[0], ref.$1, ref.$2, ref.$3);
+  }
+  if (pieces[0] == historicalDcKey && ref.$1 == 0 && ref.$2 <= 137) {
+    return (pieces[0], ref.$1, ref.$2, ref.$3);
+  }
+  return null;
+}
+
+bool _validBookmark(String key) {
+  if (parseHistoricalBookmark(key) != null) return true;
+  final ref = parseVerseKey(key);
+  return ref != null && ref.$1 >= 0 && ref.$1 < 66 && ref.$2 > 0 && ref.$3 > 0;
+}
+
 /// The shared_preferences key holding the reader's translation
 /// choice (board run 10: the constant lives in the data layer so
 /// the store's legacy migration and the reader read one source of
@@ -249,6 +274,7 @@ QuoteKey quoteKey(String translation, HighlightSpan span) =>
 class ProfileData {
   // Keep the original quotation even if a later recolor merges two spans.
   final quotes = <QuoteKey, String>{};
+  final bookmarks = <String>{};
 
   ProfileData({
     Map<String, List<HighlightSpan>>? spans,
@@ -290,6 +316,7 @@ class ProfileData {
         for (final entry in quotes.entries)
           [entry.key.$1, entry.key.$2, entry.key.$3, entry.key.$4, entry.key.$5, entry.value],
       ],
+    if (bookmarks.isNotEmpty) 'bookmarks': bookmarks.toList()..sort(),
     'readerArchExpanded': readerArchExpanded,
   };
 
@@ -306,6 +333,9 @@ class ProfileData {
   }) {
     final profile = ProfileData();
     if (json is! Map) return profile;
+    if (json['bookmarks'] case final List saved) {
+      profile.bookmarks.addAll(saved.whereType<String>().where(_validBookmark));
+    }
     if (json['quotes'] case final List rows) {
       for (final row in rows) {
         if (row case [String t, String k, int a, int b, String text, String note]) {
@@ -599,6 +629,21 @@ class UserData {
 
   ProfileData _bucketForWrite(String profileId) =>
       profiles.putIfAbsent(profileId, () => ProfileData());
+
+  Set<String> bookmarksFor(String profileId) =>
+      Set.unmodifiable(profiles[profileId]?.bookmarks ?? const <String>{});
+
+  bool bookmarked(String profileId, String key) =>
+      profiles[profileId]?.bookmarks.contains(key) ?? false;
+
+  void setBookmark(String profileId, String key, bool saved) {
+    if (!hasProfile(profileId) || !_validBookmark(key)) return;
+    if (saved) {
+      _bucketForWrite(profileId).bookmarks.add(key);
+    } else {
+      profiles[profileId]?.bookmarks.remove(key);
+    }
+  }
 
   // ------------------------------------------------------------- spans
 
@@ -993,6 +1038,10 @@ class UserDataStore {
       // when present, must be a bool — the same shape-gate
       // discipline as the bucket itself. Absent is valid:
       // pre-package backups import and default to expanded.
+      final bookmarks = bucket['bookmarks'];
+      if (bookmarks != null && (bookmarks is! List || bookmarks.any((v) => v is! String || !_validBookmark(v)))) {
+        return const BackupImportResult.invalid(BackupImportError.notBackup);
+      }
       final rawArch = bucket['readerArchExpanded'];
       if (rawArch != null && rawArch is! bool) {
         return const BackupImportResult.invalid(BackupImportError.notBackup);
